@@ -1,103 +1,77 @@
-function tower_from_id(id) {
-    return tower_lookup[id];
+function player_identifier(player) {
+    return String(player.userid || player.username || "").trim();
 }
 
-function player_from_name(name) {
+function find_player(name) {
+    if (name == null || name == "") return false;
     if (player_lookup[name]) return player_lookup[name];
-    const lower = name.toLowerCase();
-    for (const key in player_lookup) {
-        if (key.toLowerCase() === lower) return player_lookup[key];
+    let lower = String(name).toLowerCase();
+    for (let key in player_lookup) {
+        if (String(key).toLowerCase() == lower) return player_lookup[key];
     }
     return false;
 }
 
-function get_victors(id) {
-    return victors_cache[id] || 0;
+function average(values) {
+    return values.reduce((a, b) => a + b, 0) / values.length;
 }
 
-function get_hardest_tower(x) {
-    if (typeof x === 'string') {
-        return hardest_cache[x] || 0;
-    }
-
-    let highest_diff = 0;
-    for (let id of x) {
-        let tower = tower_lookup[id];
-        if (tower && tower.difficulty > highest_diff) {
-            highest_diff = tower.difficulty;
-        }
-    }
-    return highest_diff;
+function hardest(tower_ids) {
+    return Math.max(0, ...tower_ids.map(id => tower_lookup[id]?.difficulty ?? 0));
 }
 
-function get_average_difficulty(tower_ids) {
-    let diffs = tower_ids.map(id => tower_lookup[id]).filter(Boolean).map(t => t.difficulty);
-    if (diffs.length === 0) return 0;
-    return diffs.reduce((a, b) => a + b, 0) / diffs.length;
+function avg_diff(tower_ids) {
+    let values = tower_ids.map(id => tower_lookup[id]).filter(Boolean).map(t => t.difficulty);
+    return values.length ? average(values) : 0;
 }
 
-function get_average_quality(tower_ids) {
+function avg_quality(tower_ids) {
     let ranks = tower_ids.map(id => tower_lookup[id]).filter(t => t && t.quality != null).map(t => quality_order[t.quality]);
-    if (ranks.length === 0) return null;
-    let avg_rank = ranks.reduce((a, b) => a + b, 0) / ranks.length;
-    let nearest = Object.keys(quality_order).reduce((best, key) =>
+    if (ranks.length == 0) return null;
+    let avg_rank = average(ranks);
+    return Object.keys(quality_order).reduce((best, key) =>
         Math.abs(quality_order[key] - avg_rank) < Math.abs(quality_order[best] - avg_rank) ? key : best
     );
-    return nearest;
 }
 
-function get_pack_victors(pack_id) {
-    return pack_victors_cache[pack_id] || [];
+function title_case(str) {
+    return str.replace(/\w\S*/g, text => text.charAt(0).toUpperCase() + text.substring(1).toLowerCase());
 }
 
-function toTitleCase(str) {
-    return str.replace(
-      /\w\S*/g,
-      text => text.charAt(0).toUpperCase() + text.substring(1).toLowerCase()
-    );
+function esc(text) {
+    return String(text ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 }
 
-let credits = {};
-for (let entry of rawcredits) {
-    if (entry.role in credits) {
-        credits[entry.role].push(entry.username);
-    } else {
-        credits[entry.role] = [entry.username];
-    }
+function colored(text, color) {
+    return color ? `<span style="color: ${color}">${text}</span>` : text;
 }
 
-for (let [role, users] of Object.entries(credits)) {
-    $("#credits").append(`<h3><div class="${role.toLowerCase().replaceAll(" ", "-")}">[${toTitleCase(role)}]</div>${users.join(", ")}</h3>`);
+for (let {name, color, members} of staff) {
+    if (members.length) $("#credits").append(`<h3><div>${colored(`[${name}]`, color)}</div>${members.map(esc).join(", ")}</h3>`);
 }
 
-function formatNumber(num) {
+function format_num(num) {
     let d = num < 20 ? 2 : 0;
     return new Intl.NumberFormat("en-US", {minimumFractionDigits: d}).format(num);
 }
 
-function getAbbr(x) {
-    x = x.replace("CumpleAnos", "Cumple Anos").replace(" Facility", "").replace("GBJ Edition", "G B J").replace(/\.([^\s])/g, ' $1').split(" (")[0];
-    let main = x.replace(":", " :").replaceAll('-', ' ').split(' ').map(word => {
-        if (!word) return '';
-        if (/^\d+$/.test(word)) return word[0];
-        let letter = word[0];
-        let digit = word.match(/\d/);
-        return (letter === letter.toLowerCase() ? letter : letter.toUpperCase()) + (digit ? digit[0] : '');
+function abbr(x) {
+    x = x.trim().replace("CumpleAnos", "Cumple Anos").replace(" Facility", "").replace("GBJ Edition", "G B J").replace(/\.([^\s])/g, ' $1').replace(/\s*\([^)]*\)$/, "");
+    return x.replace(":", " :").replaceAll('-', ' ').split(' ').map(word => {
+        if (word == ":") return word;
+        let [letter, ...rest] = Array.from(word.replace(/^[^\p{L}\p{N}]+/u, ""));
+        if (!letter) return '';
+        if (/\d/.test(letter)) return letter;
+        let digit = rest.join("").match(/\d/);
+        return (letter == letter.toLowerCase() ? letter : letter.toUpperCase()) + (digit ? digit[0] : '');
     }).join('');
-    return main;
 }
 
-function difficulty_to_name(d) {
-    if (d < 900) return "Insane";
-    if (d < 1000) return "Extreme";
-    if (d < 1100) return "Terrifying";
-    if (d < 1200) return "Catastrophic";
-    if (d < 1300) return "Horrific";
-    if (d < 1400) return "Unreal";
-    return "Nil";
+function diff_name(d) {
+    return diffs.find(([limit]) => d < limit)[1];
 }
 
-function difficulty_to_range(d) {
+function sub_range(d) {
     d %= 100;
     if (d == 0) return "Baseline";
     if (d == 99) return "Skyline";
@@ -112,40 +86,7 @@ function difficulty_to_range(d) {
     return "Peak";
 }
 
-function calculate_bonus_xp(completions) {
-    let bonus_xp = 0;
-    let completed_packs = packs.filter(pack => pack.towers.every(id => completions.includes(parseInt(id))));
-    completed_packs.forEach(pack => {
-        let tower_xp = pack.towers.map(id => towers.find(t => t.id === parseInt(id))?.xp || 0);
-        let pack_bonus = pack.towers.length ? Math.floor(tower_xp.reduce((sum, xp) => sum + xp, 0) / pack.towers.length) : 0;
-        bonus_xp += pack_bonus;
-    });
-    return bonus_xp;
-}
-
-function scaleLayout() {
-    const designedWidth = 800;
-    const screenWidth = window.innerWidth;
-    const scale = Math.min(screenWidth / designedWidth, 1);
-    const main = document.getElementById('main');
-
-    if (screenWidth < designedWidth) {
-        main.style.transform = `scale(${scale})`;
-        main.style.transformOrigin = 'top left';
-        main.style.width = `${designedWidth}px`;
-        main.style.height = `${100 / scale}%`;
-    } else {
-        main.style.transform = '';
-        main.style.width = '';
-        main.style.height = '';
-    }
-}
-
-window.addEventListener('resize', scaleLayout);
-scaleLayout();
-
-let inputs = document.querySelectorAll("input");
-inputs.forEach(input => {
+document.querySelectorAll("input").forEach(input => {
     input.setAttribute("autocomplete", "off");
     input.setAttribute("autocorrect", "off");
     input.setAttribute("autocapitalize", "off");
@@ -153,141 +94,139 @@ inputs.forEach(input => {
 });
 
 let pages = ["Home", "Towers", "Leaderboard", "Packs", "SCoTW"];
-for (let page of pages) {
-    $("#links").append(`<button class="seamless-button" onclick="open_page('${page}')">${page}</button>`);
-}
+$("#nav-links").on("click", ".nav-link", function (e) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.which > 1) return;
+    e.preventDefault();
+    $("#nav").removeClass("open");
+    open_page($(this).data("page"));
+});
+
+$("#menu").on("click", () => $("#nav").toggleClass("open"));
 
 let current_page = "Home";
+let showing_detail = false;
 let current_tower_id = null;
 let current_player_name = null;
+let current_player_id = null;
 let current_pack_id = null;
 
-const search_targets = {
-    "Towers":      () => $("#unified-search").appendTo("#search-filter"),
-    "Leaderboard": () => $("#unified-search").appendTo("#leaderboard-search-slot"),
-    "Packs":       () => $("#unified-search").appendTo("#packs-search-slot"),
-    "SCoTW":       () => $("#unified-search").appendTo("#scotw-search-wrapper"),
+let search_slots = {
+    "Towers": "#towers-search",
+    "Leaderboard": "#players-search",
+    "Packs": "#packs-search",
+    "SCoTW": "#scotw-search",
 };
 
-function open_page(page_name) {
+let search_filters = {
+    "Towers": () => render_towers(),
+    "Leaderboard": () => render_players(),
+    "Packs": () => filter_packs(),
+    "SCoTW": () => filter_scotw(),
+};
+
+function open_page(page_name, detail = false) {
+    let changed = page_name != current_page;
     current_page = page_name;
-    for (let page of pages) {
-        $(`#${page.toLowerCase()}-page`).hide();
-    }
-    $(`#${page_name.toLowerCase()}-page`).css("display", "");
-    if (search_targets[page_name]) {
-        search_targets[page_name]();
-        $("#unified-search").val("");
-    }
-    sync_url();
-}
-
-function sync_url() {
-    let query = null;
-    if (current_page === "Towers" && current_tower_id != null) {
-        query = `t=${current_tower_id}`;
-    } else if (current_page === "Leaderboard" && current_player_name != null) {
-        query = `u=${encodeURIComponent(current_player_name)}`;
-    } else if (current_page === "Packs" && current_pack_id != null) {
-        query = `pk=${current_pack_id}`;
-    } else if (current_page === "Home" || current_page === "SCoTW") {
-        query = `page=${current_page.toLowerCase()}`;
-    }
-    const newUrl = query ? `${window.location.pathname}?${query}` : window.location.pathname;
-    window.history.pushState({type: 'page', page: current_page}, '', newUrl);
-}
-
-function init_scotw() {
-    let scotw = tower_from_id(parseInt(current_scotw.Tower));
-    if (!scotw) {
-        $("#scotw-title").removeAttr("class").text("No tower picked yet");
-        $("#scotw-timer").text("");
-        $("#scotw-table").html("");
-        return;
-    }
-    let diff = difficulty_to_name(scotw.difficulty);
-
-    $("#scotw-title").attr("class", diff);
-    $("#scotw-title").html(`<button class="tower-button" onclick="open_tower(${scotw.id})">${scotw.name}</button>`);
-
-    const lb = (typeof scotw_points === "undefined" ? [] : scotw_points)
-        .map(p => ({ username: p.username, points: +p.points })).sort((a, b) => b.points - a.points || a.username.localeCompare(b.username));
-
-    let tbody = "";
-    lb.forEach((e, i) => {
-        const rank = i + 1;
-        tbody += `
-            <tr data-name="${e.username.toLowerCase()}">
-                <td>#${rank}</td>
-                <td><button class="player-button" onclick='open_player("${e.username}", ${rank})'>${get_role(e.username, true)}</button></td>
-                <td style="text-align:right;">${e.points} pts</td>
-            </tr>`;
+    showing_detail = detail;
+    $(".nav-link").each(function () {
+        $(this).toggleClass("active", $(this).data("page") == page_name);
     });
-    $("#scotw-table").html(tbody);
-    filter_scotw();
+    $("#menu-label").text(page_name);
+    document.querySelector(".nav-link.active")?.scrollIntoView({inline: "center", block: "nearest"});
+    for (let page of pages) {
+        $(`#${page.toLowerCase()}-page`).toggleClass("hidden", page != page_name).toggleClass("detail", detail);
+    }
+    if (changed && search_slots[page_name]) {
+        $("#search").appendTo(search_slots[page_name]).val("");
+    }
+    push_url();
+}
 
-    updateTimer();
+function current_url() {
+    let qs = null;
+    if (showing_detail && current_page == "Towers") {
+        qs = `t=${current_tower_id}`;
+    } else if (showing_detail && current_page == "Leaderboard") {
+        qs = `u=${encodeURIComponent(current_player_id)}`;
+    } else if (showing_detail && current_page == "Packs") {
+        qs = `pk=${current_pack_id}`;
+    } else {
+        qs = `page=${current_page.toLowerCase()}`;
+    }
+    return qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+}
+
+let restoring = false;
+function push_url() {
+    if (!restoring) window.history.pushState({page: current_page}, '', current_url());
+}
+function restore(fn) {
+    restoring = true;
+    fn();
+    restoring = false;
+}
+
+function route(params) {
+    let page_name = pages.find(p => p.toLowerCase() == (params.get("page") || "").toLowerCase());
+    if (params.get("t")) open_tower(parseInt(params.get("t")));
+    else if (params.get("u")) open_player(params.get("u"));
+    else if (params.get("pk")) open_pack(params.get("pk"));
+    else if (page_name) open_page(page_name);
+    else return false;
+    return true;
+}
+
+function query() {
+    return $("#search").val().toLowerCase();
+}
+
+function filter_rows(table, keep) {
+    for (let row of document.getElementById(table).rows) {
+        row.style.display = keep(row) ? "" : "none";
+    }
+}
+
+function render_scotw() {
+    let tower = tower_lookup[scotw.Tower];
+    $("#scotw-title").attr("class", diff_name(tower.difficulty));
+    $("#scotw-title").html(`<button class="tower-link" onclick="open_tower(${tower.id})">${esc(tower.name)}</button>`);
+
+    let lb = scotw_points.map(p => ({username: p.username, points: +p.points})).sort((a, b) => b.points - a.points || a.username.localeCompare(b.username));
+    $("#scotw-table").html(lb.map((e, i) => player_row(e.username, i + 1, td_right(`${e.points} pts`))).join(""));
+
+    filter_scotw();
+    update_timer();
 }
 
 function filter_scotw() {
-    const q = $("#unified-search").val().toLowerCase();
-    $("#scotw-table tr").each(function () {
-        // jQuery .data() turns numeric-looking values into Numbers, and a purely
-        // numeric username would then break .includes(). Force a string.
-        const name = String($(this).data("name") ?? "");
-        $(this).toggle(name.includes(q));
-    });
+    let search = query();
+    filter_rows("scotw-table", row => row.dataset.name.includes(search));
 }
 
-// The Discord bot writes {Tower, Time} where Time is when the tower was picked.
-// Older backends sent {Target}, an absolute end time. Support both.
-const SCOTW_PERIOD_MS = 24 * 60 * 60 * 1000;
-
-function scotw_end_ms() {
-    if (current_scotw.Target) return parseInt(current_scotw.Target) * 1000;
-    if (current_scotw.Time) return parseInt(current_scotw.Time) * 1000 + SCOTW_PERIOD_MS;
-    return null;
-}
-
-function updateTimer() {
-    const end_ms = scotw_end_ms();
-    if (!end_ms) { $("#scotw-timer").text(""); return; }
-    const end = new Date(end_ms);
-    const now = new Date();
-
-    const diff = end - now;
+function update_timer() {
+    let diff = new Date(scotw.Target * 1000) - new Date();
 
     if (diff <= 0) {
         $("#scotw-timer").text("Updating...");
         return;
     }
 
-    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-    const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
-    const minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
-    const seconds = Math.floor((diff % (1000 * 60)) / 1000);
+    let days = Math.floor(diff / (1000 * 60 * 60 * 24));
+    let hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+    let minutes = Math.floor((diff % (1000 * 60 * 60)) / (1000 * 60));
+    let seconds = Math.floor((diff % (1000 * 60)) / 1000);
 
     $("#scotw-timer").text(`Next tower in: ${days}d ${hours}h ${minutes}m ${seconds}s`);
-
-    setTimeout(updateTimer, 1000);
+    setTimeout(update_timer, 1000);
 }
 
-$("#unified-search").on("input", function() {
-    if (current_page === "Towers") filter_towers();
-    else if (current_page === "Leaderboard") filter_players();
-    else if (current_page === "Packs") filter_packs();
-    else if (current_page === "SCoTW") filter_scotw();
-});
-let current_scotw;
-let scotw_ready = false;
-fetch("/get_scotw").then(res => res.json()).then(data => {
-    current_scotw = data;
-    scotw_ready = true;
-    if (typeof tower_lookup !== "undefined" && tower_lookup[current_scotw.Tower]) {
-        init_scotw();
-    }
-})
+$(document).on("click", ".back", () => open_page(current_page));
 
-document.getElementById('discord').addEventListener('click', function() {
-    window.open('https://discord.gg/t9crQndHyn', '_blank');
+$("#search").on("input", () => search_filters[current_page]?.());
+
+let scotw;
+
+$(document).on("click", e => {
+    if (!$(e.target).closest("#nav-links, #menu").length) $("#nav").removeClass("open");
+    if (!$(e.target).closest("#account").length) $("#account").removeAttr("open");
 });

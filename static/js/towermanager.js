@@ -1,701 +1,615 @@
-let victors_cache = {};
-let hardest_cache = {};
-let diff_count_cache = {};
-let bonus_xp_cache = {};
-let abbr_cache = {};
 let tower_lookup = {};
 let player_lookup = {};
-let pack_victors_cache = {};
+let game_lookup = {};
+let pack_info = {};
+let pack_counts = {};
+let tower_names = {};
+let victors_by_tower = {};
+let pack_victors = {};
+let player_hardest = {};
+let diff_counts = {};
+let player_towers = {};
+let tower_creators_expanded = false;
+let player_created_towers = [];
 
-function precompute_caches() {
-    tower_lookup = {};
-    for (let tower of towers) {
-        tower_lookup[tower.id] = tower;
-    }
-
-    player_lookup = {};
-    for (let player of completions) {
-        player_lookup[player.username] = player;
-    }
-
-    victors_cache = victors_by_tower;
-    hardest_cache = hardest_by_player;
-    diff_count_cache = diff_count_by_player;
-    bonus_xp_cache = bonus_xp_by_player;
-    pack_victors_cache = pack_victors_by_pack;
-
-    abbr_cache = {};
-    for (let tower of towers) {
-        abbr_cache[tower.id] = getAbbr(tower.name);
-    }
-}
-
-const quality_order = {
-    "SS": 0, "S+": 1, "S": 2, "S-": 3,
-    "A+": 4, "A": 5, "A-": 6,
-    "B+": 7, "B": 8, "B-": 9,
-    "C+": 10, "C": 11, "C-": 12,
-    "D+": 13, "D": 14, "D-": 15,
-    "F+": 16, "F": 17, "F-": 18,
-    "X": 19
+let quality_order = {
+    "SS": 0, "S+": 1, "S": 2, "S-": 3, "A+": 4, "A": 5, "A-": 6, "B+": 7, "B": 8, "B-": 9, "C+": 10, "C": 11, "C-": 12, "D+": 13, "D": 14, "D-": 15, "F+": 16, "F": 17, "F-": 18, "X": 19, "Z": 20
 };
 
-function init_towers() {
+function victors(id) {
+    return victors_by_tower[id].length;
+}
+
+function derive_data() {
+    victors_by_tower = Object.fromEntries(towers.map(t => [t.id, []]));
+    pack_victors = Object.fromEntries(packs.map(p => [p.id, []]));
+    for (let p of players) {
+        let done = new Set(p.completions);
+        let owned = p.completions.map(id => tower_lookup[id]).filter(Boolean);
+        let counts = {};
+        for (let t of owned) {
+            let diff = diff_name(t.difficulty);
+            counts[diff] = (counts[diff] || 0) + 1;
+            victors_by_tower[t.id].push(p.username);
+        }
+        player_hardest[p.username] = owned.reduce((max, t) => Math.max(max, t.difficulty), 0);
+        diff_counts[p.username] = counts;
+        player_towers[p.username] = owned.sort((a, b) => a.rank - b.rank).map(t => t.id);
+        for (let pack of packs) {
+            if (pack.towers.length && pack.towers.every(id => done.has(id))) pack_victors[pack.id].push(p.username);
+        }
+    }
+}
+
+function build_lookups() {
+    tower_lookup = Object.fromEntries(towers.map(t => [t.id, t]));
+    player_lookup = Object.fromEntries(players.map(p => [p.username, p]));
+    game_lookup = Object.fromEntries(games.map(g => [g.abbr, g]));
+    derive_data();
+    tower_names = Object.fromEntries(towers.map(t => {
+        let others = `${t["alternate name(s)"]},${t["previous name(s)"]}`.split(",").map(n => n.trim()).filter(n => n.length > 1);
+        return [t.id, [t.name, abbr(t.name), ...others, ...others.map(abbr)].map(n => n.toLowerCase())];
+    }));
+
+    pack_info = Object.fromEntries(packs.map(p => [p.id, {
+        hardest: hardest(p.towers),
+        avg_diff: avg_diff(p.towers),
+        avg_quality: avg_quality(p.towers),
+    }]));
+    [...packs].sort((a, b) => b.xp - a.xp).forEach((p, i) => pack_info[p.id].rank = i + 1);
+
+    for (let names of Object.values(pack_victors)) {
+        for (let name of names) pack_counts[name] = (pack_counts[name] || 0) + 1;
+    }
+}
+
+function td_right(html) {
+    return `<td class="end">${html}</td>`;
+}
+
+function empty_row(msg) {
+    return `<tr><td colspan="3" class="muted center">${msg}</td></tr>`;
+}
+
+function diff_span(d) {
+    return `<span class="${diff_name(d)}">${format_num(d / 100)}</span>`;
+}
+
+function format_length(length) {
+    let value = String(length ?? "").trim();
+    return value && !value.endsWith("+") ? `${value}+` : value;
+}
+
+function plain_click(event) {
+    return event.button == 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+}
+
+function open_tower_row_link(event, id) {
+    if (!plain_click(event)) return true;
+    open_tower(id);
+    return false;
+}
+
+function open_player_row_link(event, name, rank) {
+    if (!plain_click(event)) return true;
+    open_player(name, rank);
+    return false;
+}
+
+function middle_click(event, url) {
+    if (event.button != 1) return;
+    event.preventDefault();
+    window.open(url, "_blank", "noopener");
+}
+
+function tower_row(t, last, button = "tower-link", attrs = "") {
+    return `
+        <tr ${attrs}>
+            <td class="${diff_name(t.difficulty)}">#${t.rank}</td>
+            <td><a class="table-row-link ${button}" href="/?t=${t.id}" onclick="return open_tower_row_link(event, ${t.id})">${esc(t.name)}</a></td>
+            ${last}
+        </tr>
+    `;
+}
+
+function diff_row(t, button) {
+    return tower_row(t, `<td>${diff_span(t.difficulty)}</td>`, button);
+}
+
+function pack_button(pack, button = "pack-link") {
+    return `<button class="${button}" onclick="open_pack('${pack.id}')" onmousedown="middle_click(event, '/?pk=${encodeURIComponent(pack.id)}')">${esc(pack.name)}</button>`;
+}
+
+function player_row(name, rank, last) {
+    let player = find_player(name);
+    let encoded_name = encodeURIComponent(player ? player_identifier(player) : name).replace(/'/g, "%27");
+    return `
+        <tr data-name="${esc(name.toLowerCase())}">
+            <td>#${rank}</td>
+            <td>${player ? `<a class="table-row-link player-link" href="/?u=${encoded_name}" onclick="return open_player_row_link(event, decodeURIComponent('${encoded_name}'), ${rank})">${role(name, true)}</a>` : role(name, true)}</td>
+            ${last}
+        </tr>
+    `;
+}
+
+function victor_rows(names, empty) {
+    let rows = names.filter(name => player_lookup[name]).map(name => {
+        let p = player_lookup[name];
+        return player_row(name, p.rank, td_right(`Level ${level_text(p.total_xp, true)}`));
+    }).join("");
+    return rows || empty_row(empty);
+}
+
+let tables = {};
+
+function render_rows(table, items, row) {
+    tables[table] = {items, row, count: 0};
+    $("#" + table).empty();
+    more_rows(table);
+}
+
+function more_rows(table) {
+    let state = tables[table];
+    if (state.count >= state.items.length) return;
+    let next = state.items.slice(state.count, state.count + 100);
+    state.count += next.length;
+    $("#" + table).append(next.map(state.row).join(""));
+}
+
+$(".list").on("scroll", function () {
+    if (this.scrollTop + this.clientHeight < this.scrollHeight - 800) return;
+    let table = $(this).find("table").attr("id");
+    if (tables[table]) more_rows(table);
+});
+
+function diff_range() {
+    return [+$("#diff-min").val(), +$("#diff-max").val()];
+}
+
+function render_towers() {
     let sort = $("#tower-sort").val() || "difficulty";
-    let dir = $("#tower-sort-dir").attr("data-dir") || "desc";
-    let sorted_towers = [...towers];
+    let sign = $("#tower-sort-dir").attr("data-dir") == "asc" ? -1 : 1;
+    let value = {
+        difficulty: t => -t.rank,
+        victors: t => victors(t.id),
+        quality: t => -quality_order[t.quality],
+        length: t => parseInt(t["time/length"], 10),
+    }[sort];
+    let last = {
+        difficulty: t => diff_span(t.difficulty),
+        victors: t => victors(t.id),
+        quality: t => `<span class="${quality_cls(t.quality)}">${t.quality}</span>`,
+        length: t => format_length(t["time/length"]),
+    }[sort];
 
-    if (sort === "difficulty") {
-        sorted_towers.sort((a, b) => dir === "desc" ? b.difficulty - a.difficulty || a.rank - b.rank : a.difficulty - b.difficulty || a.rank - b.rank);
-    } else if (sort === "victors") {
-        sorted_towers.sort((a, b) => dir === "desc" ? victors_cache[b.id] - victors_cache[a.id] || a.rank - b.rank : victors_cache[a.id] - victors_cache[b.id] || a.rank - b.rank);
-    } else if (sort === "quality") {
-        sorted_towers = sorted_towers.filter(t => t.quality != null);
-        sorted_towers.sort((a, b) => {
-            const qa = quality_order[a.quality] ?? 20;
-            const qb = quality_order[b.quality] ?? 20;
-            return dir === "desc" ? qa - qb || a.rank - b.rank : qb - qa || a.rank - b.rank;
-        });
-    }
+    let search = query();
+    let place = $("#game-filter").val();
+    let [low, high] = diff_range();
+    let player = checked_player();
+    let done_towers = new Set(player ? player.completions : []);
 
-    let tbody = "";
-    for (let t of sorted_towers) {
-        let diff = t["difficulty"] / 100;
-        let victors = victors_cache[t["id"]];
-
-        let last;
-        if (sort === "victors") {
-            last = `<span style="text-align: right;">${victors}</span>`;
-        } else if (sort === "quality") {
-            last = `<span class="${quality_class(t.quality)}">${t.quality}</span>`;
-        } else {
-            last = `<span class="${difficulty_to_name(diff * 100)}">${formatNumber(diff)}</span>`;
-        }
-        
-        tbody += `
-            <tr data-name="${t["name"].toLowerCase()}"
-                data-abbr="${abbr_cache[t["id"]].toLowerCase()}"
-                data-diff="${Math.floor(diff)}"
-                data-places="${t["places"].map(p => p[0]).join(",")}"
-                data-victors="${victors}">
-                <td class="${difficulty_to_name(t["difficulty"])}">#${t["rank"]}</td>
-                <td><button class="tower-button" onclick="open_tower(${t["id"]})">${t["name"]}</button></td>
-                <td style="text-align: right;">${last}</td>
-            </tr>
-        `;
-    }
-    $("#searchmenu-table").html(tbody);
-    filter_towers();
-}
-
-function filter_towers() {
-    const search = $("#unified-search").val().toLowerCase();
-    const allowed_difficulties = [];
-    const place_filter = $("#game-select").val();
-
-    let mapped_towers = new Set();
-    let player = player_from_name($("#checklist-player").val());
-
-    if (player) {
-        for (let c of player["completions"]) {
-            let tower = tower_lookup[c];
-            if (tower) {
-                mapped_towers.add(tower["name"].toLowerCase());
-            }
-        }
-    }
-
-    for (let i = 8; i < 14; i++) {
-        if ($("#diff-" + i).prop("checked")) {
-            allowed_difficulties.push(i);
-        }
-    }
-
-    const rows = document.getElementById("searchmenu-table").rows;
-    for (const row of rows) {
-        const name = row.dataset.name;
-        const abbr = row.dataset.abbr;
-        const diff = +row.dataset.diff;
-        const places = row.dataset.places;
-
-        let visible = true;
-
-        if (!(name.includes(search) || abbr.includes(search))) visible = false;
-        if (!allowed_difficulties.includes(diff)) visible = false;
-        if (place_filter && !places.split(",").includes(place_filter)) visible = false;
-
-        row.style.display = visible ? "" : "none";
-
-        const button = row.querySelector("button");
-        if (mapped_towers.has(name)) {
-            button.classList.remove("tower-button");
-            button.classList.add("tower-button-crossed");
-        } else {
-            button.classList.remove("tower-button-crossed");
-            button.classList.add("tower-button");
-        }
-    }
-}
-
-function init_players() {
-    let sort = $("#player-sort").val() || "xp";
-    let dir = $("#player-sort-dir").attr("data-dir") || "desc";
-    let players = [...completions];
-
-    const diff_sort_map = {
-        "most-insane": "Insane", "most-extreme": "Extreme", "most-terrifying": "Terrifying",
-        "most-catastrophic": "Catastrophic", "most-horrific": "Horrific", "most-unreal": "Unreal"
-    };
-
-    const sign = dir === "desc" ? 1 : -1;
-    if (sort === "xp") {
-        players.sort((a, b) => sign * (b.total_xp - a.total_xp));
-    } else if (sort === "completions") {
-        players.sort((a, b) => sign * (b.completions.length - a.completions.length) || b.total_xp - a.total_xp);
-    } else if (sort === "hardest") {
-        players.sort((a, b) => sign * (hardest_cache[b.username] - hardest_cache[a.username]) || b.total_xp - a.total_xp);
-    } else if (sort in diff_sort_map) {
-        const d = diff_sort_map[sort];
-        players.sort((a, b) => sign * ((diff_count_cache[b.username][d] || 0) - (diff_count_cache[a.username][d] || 0)) || b.total_xp - a.total_xp);
-    }
-
-    let tbody = "";
-    players.forEach((player, index) => {
-        let p_name = player["username"];
-        let p_xp = player["total_xp"];
-        let display_rank = index + 1;
-        let third_column;
-        if (sort === "xp") {
-            if (dir === "asc" && p_xp === 0) return;
-            third_column = `Level ${format_level(p_xp, true)}`;
-        } else if (sort === "completions") {
-            if (dir === "asc" && player["completions"].length === 0) return;
-            third_column = `${player["completions"].length} SCs`;
-        } else if (sort === "hardest") {
-            let hardest_diff = hardest_cache[p_name];
-            if (dir === "asc" && hardest_diff === 0) return;
-            let diff_class = difficulty_to_name(hardest_diff);
-            third_column = `<span class="${diff_class}">${formatNumber(hardest_diff / 100)}</span>`;
-        } else if (sort in diff_sort_map) {
-            const d = diff_sort_map[sort];
-            const count = diff_count_cache[p_name][d] || 0;
-            if (count === 0) return;
-            third_column = `<span class="${d}">${count} ${d}s</span>`;
-        }
-
-        tbody += `
-            <tr data-name="${p_name.toLowerCase()}" data-nationality="${player.nationality || ""}">
-                <td>#${display_rank}</td>
-                <td><button class="player-button" onclick='open_player("${p_name}", ${display_rank})'>${get_role(p_name, true)}</button></td>
-                <td style="text-align: right;">${third_column}</td>
-            </tr>
-        `;
+    let matches = towers.filter(t => {
+        if (sort == "quality" && t.quality == null) return false;
+        if (sort == "length" && String(t["time/length"] || "").trim() == "") return false;
+        return tower_names[t.id].some(name => name.includes(search)) && t.difficulty >= low && t.difficulty <= high && (!place || t.places.some(p => p[0] == place));
     });
-    $("#leaderboard-table").html(tbody);
+    matches.sort((a, b) => sign * (value(b) - value(a)) || sign * (b.rank - a.rank));
+    render_rows("towers-table", matches, t => tower_row(t, td_right(last(t)), done_towers.has(t.id) ? "tower-link-done" : "tower-link", `data-id="${t.id}"`));
 }
 
-function filter_players() {
-    const search = $("#unified-search").val().toLowerCase();
-    const country = $("#player-country").val();
+function render_players() {
+    let sort = $("#player-sort").val() || "xp";
+    let asc = $("#player-sort-dir").attr("data-dir") == "asc";
+    let sign = asc ? -1 : 1;
+    let diff = sort.startsWith("most-") ? title_case(sort.slice(5)) : null;
+    let value = {
+        xp: p => p.total_xp,
+        completions: p => p.completions.length,
+        packs: p => pack_counts[p.username] || 0,
+        hardest: p => player_hardest[p.username],
+    }[sort] || (p => diff_counts[p.username][diff] || 0);
+    let text = {
+        xp: v => `Level ${level_text(v, true)}`,
+        completions: v => `${v} SCs`,
+        packs: v => `${v} Packs`,
+        hardest: v => diff_span(v),
+    }[sort] || (v => `<span class="${diff}">${v} ${diff}s</span>`);
 
-    const rows = document.getElementById("leaderboard-table").rows;
-    for (const row of rows) {
-        const name = row.dataset.name;
-        const nationality = row.dataset.nationality;
+    let search = query();
+    let country = $("#country-filter").val();
+    let ranked = [...players].sort((a, b) => sign * (value(b) - value(a)) || b.total_xp - a.total_xp).filter(p => value(p) != 0 || !(asc || diff));
 
-        let visible = name.includes(search);
-        if (country && nationality !== country) visible = false;
-        row.style.display = visible ? "" : "none";
-    }
+    let matches = [];
+    ranked.forEach((p, i) => {
+        if (p.username.toLowerCase().includes(search) && (!country || p.nationality == country)) matches.push([p, i + 1, value(p)]);
+    });
+    render_rows("players-table", matches, ([p, rank, v]) => player_row(p.username, rank, td_right(text(v))));
 }
 
 function filter_packs() {
-    const search = $("#unified-search").val().toLowerCase();
-
-    const rows = document.getElementById("packs-table").rows;
-    for (const row of rows) {
-        const name = row.dataset.name;
-        row.style.display = name.includes(search) ? "" : "none";
-    }
+    let search = query();
+    filter_rows("packs-table", row => row.dataset.name.includes(search));
 }
 
-function init_packs() {
+function checked_player() {
+    if (!me) return false;
+    return players.find(p => p.userid == me.id) || find_player(me.name);
+}
+
+function done_count(pack, player) {
+    return player ? pack.towers.filter(id => player.completions.includes(id)).length : 0;
+}
+
+function render_packs() {
     let sort = $("#pack-sort").val() || "xp";
-    let dir = $("#pack-sort-dir").attr("data-dir") || "asc";
-    let sign = dir === "desc" ? -1 : 1;
+    let sign = $("#pack-sort-dir").attr("data-dir") == "asc" ? -1 : 1;
+    let player = checked_player();
+    let value = {
+        xp: p => p.xp,
+        towers: p => p.towers.length,
+        hardest: p => pack_info[p.id].hardest,
+        progress_towers_left: p => p.towers.length - done_count(p, player),
+        progress_percentage: p => p.towers.length ? done_count(p, player) / p.towers.length : 0,
+        quality: p => quality_order[pack_info[p.id].avg_quality],
+        victors: p => pack_victors[p.id].length,
+    }[sort];
+    let last = {
+        xp: p => `${format_num(p.xp)} XP`,
+        towers: p => `${done_count(p, player)}/${p.towers.length}`,
+        hardest: p => diff_span(pack_info[p.id].hardest),
+        progress_towers_left: p => `${p.towers.length - done_count(p, player)} left`,
+        progress_percentage: p => `${(value(p) * 100).toFixed(1)}%`,
+        quality: p => `<span class="${quality_cls(pack_info[p.id].avg_quality)}">${pack_info[p.id].avg_quality}</span>`,
+        victors: p => pack_victors[p.id].length,
+    }[sort];
 
-    let sort_player = player_from_name($("#checklist-player").val());
-    // completion as a fraction 0-1; 0 when no player is selected
-    const pack_progress = pack => {
-        if (!sort_player || !pack.towers.length) return 0;
-        let done = pack.towers.filter(id => sort_player.completions.includes(parseInt(id))).length;
-        return done / pack.towers.length;
-    };
+    let sorted_packs = packs.filter(p => sort != "quality" || pack_info[p.id].avg_quality != null);
+    sorted_packs.sort((a, b) => sign * (value(b) - value(a)) || (sort == "xp" ? -sign * (pack_info[b.id].rank - pack_info[a.id].rank) : 0));
 
-    let ranked_packs = [...packs].sort((a, b) => b.xp - a.xp);
-    let rank_lookup = {};
-    ranked_packs.forEach((pack, i) => rank_lookup[pack.id] = i + 1);
-
-    let sorted_packs = [...packs];
-    if (sort === "xp") {
-        sorted_packs.sort((a, b) => sign * (a.xp - b.xp));
-    } else if (sort === "towers") {
-        sorted_packs.sort((a, b) => sign * (a.towers.length - b.towers.length));
-    } else if (sort === "hardest") {
-        sorted_packs.sort((a, b) => sign * (get_hardest_tower(a.towers.map(Number)) - get_hardest_tower(b.towers.map(Number))));
-    } else if (sort === "progress") {
-        sorted_packs.sort((a, b) => sign * (pack_progress(a) - pack_progress(b)) || a.xp - b.xp);
-    } else if (sort === "quality") {
-        sorted_packs = sorted_packs.filter(p => get_average_quality(p.towers.map(Number)) != null);
-        sorted_packs.sort((a, b) => {
-            const qa = quality_order[get_average_quality(a.towers.map(Number))];
-            const qb = quality_order[get_average_quality(b.towers.map(Number))];
-            return sign * (qa - qb);
-        });
-    }
-
-    let tbody = "";
-    sorted_packs.forEach(pack => {
-        let player = sort_player;
-        let completed_count = player ? pack.towers.filter(id => player.completions.includes(parseInt(id))).length : 0;
-        let avg_diff = get_average_difficulty(pack.towers.map(Number));
-
-        let last;
-        if (sort === "hardest") {
-            let hardest_diff = get_hardest_tower(pack.towers.map(Number));
-            last = `<span class="${difficulty_to_name(hardest_diff)}">${formatNumber(hardest_diff / 100)}</span>`;
-        } else if (sort === "towers") {
-            last = `<span style="text-align: right;">${completed_count}/${pack.towers.length}</span>`;
-        } else if (sort === "progress") {
-            let pct = pack.towers.length ? (completed_count / pack.towers.length) * 100 : 0;
-            last = `<span style="text-align: right;">${pct.toFixed(1)}%</span>`;
-        } else if (sort === "quality") {
-            let avg_quality = get_average_quality(pack.towers.map(Number));
-            last = `<span class="${quality_class(avg_quality)}">${avg_quality}</span>`;
-        } else {
-            last = `<span style="text-align: right;">${formatNumber(pack["xp"])} XP</span>`;
-        }
-
-        let pack_completed = pack.towers.length > 0 && completed_count === pack.towers.length;
-
-        tbody += `
-            <tr data-name="${pack.name.toLowerCase()}">
-                <td class="${difficulty_to_name(avg_diff)}">#${rank_lookup[pack.id]}</td>
-                <td><button class="${pack_completed ? 'pack-button-crossed' : 'pack-button'}" onclick="open_pack('${pack.id}')">${pack.name}</button></td>
-                <td style="text-align: right;">${last}</td>
+    $("#packs-table").html(sorted_packs.map(pack => {
+        let done = pack.towers.length > 0 && done_count(pack, player) == pack.towers.length;
+        return `
+            <tr data-name="${esc(pack.name.toLowerCase())}">
+                <td class="${diff_name(pack_info[pack.id].avg_diff)}">#${pack_info[pack.id].rank}</td>
+                <td>${pack_button(pack, done ? "pack-link-done" : "pack-link")}</td>
+                ${td_right(last(pack))}
             </tr>
         `;
-    });
-    $("#packs-table").html(tbody);
+    }).join(""));
+    filter_packs();
 }
 
 function open_pack(id) {
     current_pack_id = id;
-    open_page("Packs");
-    let pack = packs.find(p => p.id === id);
-    let player = player_from_name($("#checklist-player").val());
-    let completed_count = player ? pack.towers.filter(id => player.completions.includes(parseInt(id))).length : 0;
-    let total_count = pack.towers.length;
+    open_page("Packs", true);
+    let pack = packs.find(p => p.id == id);
+    let player = checked_player();
+    let names = pack_victors[id];
 
-    $("#packname").html(pack.name);
-    $("#packprogress").html(`${completed_count}/${total_count}`);
-    $("#packbonus").html(`${formatNumber(pack.xp)} XP`);
-    
-    let victors = get_pack_victors(id);
-    $("#packvictors").html(victors.length);
+    $("#pack-name").html(esc(pack.name));
+    $("#pack-progress").html(`${done_count(pack, player)}/${pack.towers.length}`);
+    $("#pack-bonus").html(`${format_num(pack.xp)} XP`);
+    $("#pack-victor-count").html(names.length);
 
-    let tbody = "";
-    let sorted_tower_ids = [...pack.towers].sort((a, b) => (tower_lookup[parseInt(a)]?.difficulty ?? -Infinity) - (tower_lookup[parseInt(b)]?.difficulty ?? -Infinity));
-    sorted_tower_ids.forEach(id => {
-        let tower = tower_lookup[parseInt(id)];
-        if (tower) {
-            let diff = tower.difficulty / 100;
-            let completed = player && player.completions.includes(parseInt(id));
-            tbody += `
-                <tr>
-                    <td class="${difficulty_to_name(tower.difficulty)}">#${tower.rank}</td>
-                    <td><button class="${completed ? 'tower-button-crossed' : 'tower-button'}" onclick="open_tower(${id})">${tower.name}</button></td>
-                    <td><span class="${difficulty_to_name(tower.difficulty)}">${formatNumber(diff)}</span></td>
-                </tr>
-            `;
-        }
-    });
-    $("#packtowers-table").html(tbody);
-    
-    $("#packvictorstable").html("");
-    if (victors.length > 0) {
-        for (let username of victors) {
-            let v = player_lookup[username];
-            if (v) {
-                let row = `
-                    <tr data-name="${username.toLowerCase()}">
-                        <td>#${v.rank}</td>
-                        <td><button class="player-button" onclick='open_player("${username}")'>${get_role(username, true)}</button></td>
-                        <td style="text-align: right;">Level ${format_level(v.xp, true)}</td>
-                    </tr>
-                `;
-                $("#packvictorstable").append(row);
-            }
-        }
-    } else {
-        let row = `<tr><td colspan="3" style="text-align: center; font-style: italic; color: #ccc;">No pack victors yet</td></tr>`;
-        $("#packvictorstable").append(row);
-    }
+    let pack_towers = pack.towers.map(tid => tower_lookup[tid]).filter(Boolean).sort((a, b) => a.difficulty - b.difficulty);
+    $("#pack-towers").html(pack_towers.map(t => diff_row(t, player && player.completions.includes(t.id) ? "tower-link-done" : "tower-link")).join(""));
+    $("#pack-victors").html(victor_rows(names, "No pack victors yet"));
 }
 
-$("#game-select, [id^=diff-], #tower-sort").on("input change", function() {
-    if ($(this).attr('id') === 'tower-sort') {
-        localStorage.setItem("sclp-tower-sort", $(this).val());
-        init_towers();
-    } else {
-        filter_towers();
-    }
-});
-
-$("#tower-sort-dir").on("click", function() {
-    const dir = $(this).attr("data-dir") === "asc" ? "desc" : "asc";
-    $(this).attr("data-dir", dir).html(dir === "desc" ? "↓" : "↑");
-    localStorage.setItem("sclp-tower-sort-dir", dir);
-    init_towers();
-});
-
-$("#checklist-player").on("input", function () {
-    filter_towers();
-    init_packs();
-    localStorage.setItem("sclp-username", $(this).val());
-});
-
-$("#player-country").on("change", filter_players);
-
-$("#player-sort").on("change", function() {
-    localStorage.setItem("sclp-player-sort", $(this).val());
-    init_players();
-    filter_players();
-});
-$("#player-sort").val(localStorage.getItem("sclp-player-sort") || "xp");
-
-$("#player-sort-dir").on("click", function() {
-    const dir = $(this).attr("data-dir") === "asc" ? "desc" : "asc";
-    $(this).attr("data-dir", dir).html(dir === "desc" ? "↓" : "↑");
-    localStorage.setItem("sclp-player-sort-dir", dir);
-    init_players();
-    filter_players();
-});
-let stored_player_dir = localStorage.getItem("sclp-player-sort-dir") || "desc";
-$("#player-sort-dir").attr("data-dir", stored_player_dir).html(stored_player_dir === "asc" ? "↑" : "↓");
-
-let stored_tower_sort = localStorage.getItem("sclp-tower-sort") || "difficulty";
-let stored_tower_dir = localStorage.getItem("sclp-tower-sort-dir");
-if (stored_tower_sort.endsWith("-asc")) {
-    stored_tower_sort = stored_tower_sort.slice(0, -4);
-    stored_tower_dir = stored_tower_dir || "asc";
+function range_color(value) {
+    let stops = [[0x00, 0x3F, 0xFF], [0x00, 0x9F, 0xFF], [0x00, 0xFF, 0xFF], [0xFF, 0xFF, 0xFF], [0xEC, 0xB2, 0xFA], [0x9F, 0x3F, 0xFF]];
+    let pos = Math.min(Math.max((value - 800) / 599 * 6 - 0.5, 0), 5);
+    let i = Math.min(Math.floor(pos), 4);
+    return `rgb(${stops[i].map((c, k) => Math.round(c + (stops[i + 1][k] - c) * (pos - i))).join(",")})`;
 }
-$("#tower-sort").val(stored_tower_sort);
-$("#tower-sort-dir").attr("data-dir", stored_tower_dir || "desc").html(stored_tower_dir === "asc" ? "↑" : "↓");
 
-$("#pack-sort").on("change", function() {
-    localStorage.setItem("sclp-pack-sort", $(this).val());
-    init_packs();
+function show_range() {
+    let [low, high] = diff_range();
+    $("#diff-min").css("--knob", range_color(low));
+    $("#diff-max").css("--knob", range_color(high));
+    $("#diff-min-text").val(format_num(low / 100));
+    $("#diff-max-text").val(format_num(high / 100));
+    $("#range-dim-low").css("width", `${(low - 800) / 599 * 100}%`);
+    $("#range-dim-high").css("width", `${(1399 - high) / 599 * 100}%`);
+}
+
+$("#diff-min, #diff-max").on("input", function () {
+    let [low, high] = diff_range();
+    if (low > high) $(this.id == "diff-min" ? "#diff-max" : "#diff-min").val(this.value);
+    show_range();
 });
-$("#pack-sort").val(localStorage.getItem("sclp-pack-sort") || "xp");
-
-$("#pack-sort-dir").on("click", function() {
-    const dir = $(this).attr("data-dir") === "asc" ? "desc" : "asc";
-    $(this).attr("data-dir", dir).html(dir === "desc" ? "↓" : "↑");
-    localStorage.setItem("sclp-pack-sort-dir", dir);
-    init_packs();
+$(".range").on("pointerdown", function (e) {
+    if ($(e.target).is("input")) return;
+    let box = this.getBoundingClientRect();
+    let to_value = x => Math.round(800 + Math.min(Math.max((x - box.left - 9) / (box.width - 18), 0), 1) * 599);
+    let value = to_value(e.clientX);
+    let [low, high] = diff_range();
+    let knob = $(value - low < high - value ? "#diff-min" : "#diff-max");
+    knob.val(value).trigger("input");
+    $(document).on("pointermove.range", e => knob.val(to_value(e.clientX)).trigger("input"));
+    $(document).one("pointerup.range", () => $(document).off("pointermove.range"));
+    e.preventDefault();
 });
-let stored_pack_dir = localStorage.getItem("sclp-pack-sort-dir") || "asc";
-$("#pack-sort-dir").attr("data-dir", stored_pack_dir).html(stored_pack_dir === "asc" ? "↑" : "↓");
+$(".diff-text").on("change", function () {
+    let value = Math.round(parseFloat(this.value) * 100);
+    if (!isNaN(value)) $(this.id == "diff-min-text" ? "#diff-min" : "#diff-max").val(Math.min(Math.max(value, 800), 1399)).trigger("input");
+    show_range();
+});
+$(".diff-text").on("keydown", function (e) {
+    if (e.key == "Enter") this.blur();
+    if (e.key != "ArrowUp" && e.key != "ArrowDown") return;
+    e.preventDefault();
+    let slider = $(this.id == "diff-min-text" ? "#diff-min" : "#diff-max");
+    let step = e.shiftKey ? 10 : 1;
+    slider.val(Math.min(Math.max(+slider.val() + (e.key == "ArrowUp" ? step : -step), 800), 1399)).trigger("input");
+});
+$("#game-filter, #diff-min, #diff-max").on("input", render_towers);
+$("#country-filter").on("change", render_players);
 
-function format_location(tower, start, end) {
-    const places = tower["places"].slice(start, end);
-    const game = tower["game"];
-    let formatted = "";
+function bind_sort(name, sort, dir, render) {
+    let select = $(`#${name}-sort`);
+    let button = $(`#${name}-sort-dir`);
+    let show = d => button.attr("data-dir", d).html(d == "desc" ? "↓" : "↑");
 
-    places.forEach((loc, i) => {
-        const href = loc[0] === "Place" ? game : game_from_abbr(loc[0]).link;
-        const text = loc[1] ? `${loc[0]}, ${loc[1]}` : loc[0];
-        formatted += `<a href='${href}' target='_blank'>${text}</a>`;
-        if (i < places.length - 1) formatted += " / ";
+    select.val(localStorage.getItem(`sclp-${name}-sort`) || sort);
+    select.on("change", function () {
+        localStorage.setItem(`sclp-${name}-sort`, $(this).val());
+        render();
     });
 
-    return formatted;
+    show(localStorage.getItem(`sclp-${name}-sort-dir`) || dir);
+    button.on("click", function () {
+        let next = button.attr("data-dir") == "asc" ? "desc" : "asc";
+        show(next);
+        localStorage.setItem(`sclp-${name}-sort-dir`, next);
+        render();
+    });
+}
+bind_sort("tower", "difficulty", "desc", render_towers);
+bind_sort("player", "xp", "desc", render_players);
+bind_sort("pack", "xp", "asc", render_packs);
+
+function places_html(tower) {
+    return tower.places.map(([abbr, extra]) => {
+        let href = abbr == "Place" ? tower.game : game_lookup[abbr]?.link;
+        return `<a href='${esc(href)}' target='_blank'>${esc(extra ? `${abbr}, ${extra}` : abbr)}</a>`;
+    }).join(" / ");
 }
 
-function is_tower_in_place(places, place) {
-    for (let i of places) {
-        if (i[0] == place) {
-            return true;
-        }
+function quality_cls(q) {
+    let suffix = q == "S+" ? "-plus" : q == "S-" ? "-minus" : "";
+    return "quality-" + q.replace(/[+\-]$/, "").toLowerCase() + suffix;
+}
+
+function entity_link(kind, key, label) {
+    return `<a href="/?${kind}=${encodeURIComponent(key)}" data-open="${kind}" data-key="${encodeURIComponent(key)}">${label}</a>`;
+}
+
+$(document).on("click", "a[data-open]", function (e) {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.which > 1) return;
+    e.preventDefault();
+    let key = decodeURIComponent(this.getAttribute("data-key"));
+    let kind = this.getAttribute("data-open");
+    if (kind == "u") open_player(key);
+    else if (kind == "pk") open_pack(key);
+    else open_tower(+key);
+});
+
+function render_tower_creators(creators) {
+    let creator_links = names => names.map(c => {
+        let player = find_player(c);
+        return player ? entity_link("u", player.username, esc(c)) : esc(c);
+    }).join(", ");
+    let toggle = label => `<button type="button" class="link-button" onclick="toggle_tower_creators()">${label}</button>`;
+    if (creators.length <= 5) return creator_links(creators);
+    if (tower_creators_expanded) {
+        return `${creator_links(creators)} ${toggle("(Show Less)")}`;
     }
-    return false;
+    return `${creator_links(creators.slice(0, 4))}, ${toggle(`and ${creators.length - 4} other creators`)}`;
 }
 
-function quality_class(q) {
-    if (q === "SS") return "quality-ss";
-    if (q === "S+") return "quality-s-plus";
-    if (q === "S")  return "quality-s";
-    if (q === "S-") return "quality-s-minus";
-    return "quality-" + q.replace(/[+\-]$/, "").toLowerCase();
+function toggle_tower_creators() {
+    tower_creators_expanded = !tower_creators_expanded;
+    $("#tower-creator").html(row_html("Creators", render_tower_creators(tower_lookup[current_tower_id].creators)));
+}
+
+function row_html(label, value) {
+    return `<span class="label">${label}</span><span>${value}</span>`;
+}
+
+function show_info(selector, content, method = "html") {
+    $(selector)[method](content).toggle(Boolean(content));
 }
 
 function open_tower(id) {
     current_tower_id = id;
-    open_page("Towers");
-    var tower = tower_lookup[id];
-    let diff = difficulty_to_name(tower["difficulty"]);
+    tower_creators_expanded = false;
+    open_page("Towers", true);
+    let tower = tower_lookup[id];
+    let diff = diff_name(tower.difficulty);
 
-    $("#towername").html(`(${getAbbr(tower["name"])}) ${tower["name"]}`);
-    $("#towerdifficulty").html(`<span class="${diff}">${difficulty_to_range(tower["difficulty"])} ${diff}</span> (${formatNumber(tower["difficulty"] / 100)})`);
-    $("#towerlocation").html(format_location(tower, 0, 1));
-    $("#otherlocations").html(tower["places"].length > 1 ? `<i>Other Locations: ${format_location(tower, 1, tower["places"].length)}</i>` : "");
-    $("#towerrank").html(tower["rank"]);
-    $("#towerxp").html(tower["xp"]);
-    $("#towervictors").html(victors_cache[id]);
-    if (tower.quality) {
-        $("#towerquality").html(`Quality: <span class="${quality_class(tower.quality)}">${tower.quality}</span>`);
-    } else {
-        $("#towerquality").html("");
-    }
-    
-    let tower_packs = packs.filter(pack => pack.towers.map(Number).includes(id));
-    if (tower_packs.length > 0) {
-        let pack_links = tower_packs.map(pack =>
-            `<a href="javascript:void(0)" onclick="open_pack('${pack.id}')">${pack.name}</a>`
-        ).join(", ");
-        $("#towerpacks").html(`Packs: ${pack_links}`);
-    } else {
-        $("#towerpacks").html("");
-    }
-    $("#towerid").html(id);
+    let known_as = (field, label) => {
+        let names = tower[field]?.trim().replace(/,(?=\S)/g, ", ");
+        return names ? `${label}: ${names}` : "";
+    };
 
-    const victors = tower_victors_by_tower[id] || [];
-    let victorsHtml;
-    if (victors.length > 0) {
-        victorsHtml = victors.map(username => {
-            const player = player_lookup[username];
-            return `
-                <tr data-name="${username.toLowerCase()}">
-                    <td>#${player["rank"]}</td>
-                    <td><button class="player-button" onclick='open_player("${username}")'>${get_role(username, true)}</button></td>
-                    <td style="text-align: right;">Level ${format_level(player["xp"], true)}</td>
-                </tr>
-            `;
-        }).join("");
-    } else {
-        victorsHtml = `<tr><td colspan="3" style="text-align: center; font-style: italic; color: #ccc;">No SCLP victors yet</td></tr>`;
-    }
-    $("#towervictorstable").html(victorsHtml);
+    $("#tower-name").html(`(${esc(abbr(tower.name))}) ${esc(tower.name)}`);
+    show_info("#tower-alternate-names", known_as("alternate name(s)", "also known as"), "text");
+    show_info("#tower-previous-names", known_as("previous name(s)", "previously known as"), "text");
+    $("#tower-diff").html(`<span class="${diff}">${sub_range(tower.difficulty)} ${diff}</span> (${format_num(tower.difficulty / 100)})`);
+    $("#tower-location").html(places_html(tower));
+    $("#tower-rank").html(tower.rank);
+    show_info("#tower-creator", tower.creators.length ? row_html("Creators", render_tower_creators(tower.creators)) : "");
+    $("#tower-xp").html(tower.xp);
+    $("#tower-victor-count").html(victors(id));
+    show_info("#tower-quality", tower.quality ? row_html("Quality", `<span class="${quality_cls(tower.quality)}">${tower.quality}</span>`) : "");
+    show_info("#tower-length", tower["time/length"] ? row_html("Length", `${format_length(tower["time/length"])} minutes`) : "");
+    let tower_packs = packs.filter(pack => pack.towers.includes(id));
+    show_info("#tower-packs", tower_packs.length ? row_html("Packs", tower_packs.map(pack => entity_link("pk", pack.id, esc(pack.name))).join(", ")) : "");
+    $("#tower-victors").html(victor_rows(victors_by_tower[id], "No SCLP victors yet"));
 }
 
-$("#checklist-player").val(localStorage.getItem("sclp-username") || "");
-
-function format_level(xp, level_only) {
-    let current_level = 0;
-    let last_xp = 150;
-    let total = 0;
-
-    if (xp < 175) {
-        if (level_only == true) {
-            return "0";
-        } else {
-            return "0 (" + xp + "/175)";
-        }
+function level_text(xp, level_only) {
+    let level = 0;
+    let need = 175;
+    while (xp >= need) {
+        xp -= need;
+        level++;
+        need = 150 + 25 * (level + 1) ** 2;
     }
-
-    while (total <= xp) {
-        current_level += 1;
-        last_xp = 150 + (25 * (current_level ** 2));
-        total += last_xp;
-    }
-
-    if (level_only == true) {
-        return current_level - 1;
-    } else {
-        return (current_level - 1) + " (" + (xp - (total - last_xp)) + "/" + (150 + (25 * (current_level ** 2))) + ")";
-    }
+    return level_only ? level : `${level} (${xp}/${need})`;
 }
 
-function get_role(x, t=false) {
-    const r = role_by_username[x];
-    if (r) {
-        if (!t) return r;
-        return `<span class="${r.toLowerCase().replaceAll(" ", "-")}">${x}</span>`;
-    }
-    if (t && cool_members.includes(x)) {
-        return `<span class="cool">${x}</span>`;
-    }
-    return t ? x : "";
+function role(name, html = false) {
+    let found = roles[name];
+    if (!html) return found || "";
+    if (found) return colored(esc(name), role_colors[found]);
+    return cool_members.includes(name) ? `<span class="cool">${esc(name)}</span>` : esc(name);
 }
 
-function add_badges(rank, role, comps) {
-    let e = document.getElementById("playername");
-    if (rank <= 3) {
-        e.innerHTML += `<img src='/static/images/badges/top${rank}.png' class="badge">`;
-    }
+function add_badges(player, role) {
+    let badges = [];
+    if (player.rank <= 3) badges.push(`top${player.rank}`);
+    if (role != "" && !role.includes("Former")) badges.push("staff");
 
-    if (role != "" && !role.includes("Former")) {
-        e.innerHTML += `<img src='/static/images/badges/staff.png' class="badge">`;
-    }
+    let sc_level = [500, 400, 300, 200, 100, 50].find(level => player.completions.length >= level);
+    if (sc_level) badges.push(sc_level);
 
-    let scs = comps.length;
-    let sc_levels = [50, 100, 200, 300, 400, 500];
-    let sc_badge = "";
-    for (let level of sc_levels) {
-        if (scs >= level) {
-            sc_badge = `<img src='/static/images/badges/${level}.png' class="badge">`;
-        }
-    }
-    e.innerHTML += sc_badge;
+    let top = hardest(player.completions);
+    if (top >= 1100) badges.push(diff_name(top).toLowerCase());
 
-    let hardest_diff = get_hardest_tower(comps);
-    if (hardest_diff >= 1100) {
-        e.innerHTML += `<img src='/static/images/badges/${difficulty_to_name(hardest_diff).toLowerCase()}.png' class="badge">`;
-    }
+    $("#player-name").append(badges.map(b => `<img src='/static/images/badges/${b}.png' class="badge">`).join(""));
 }
 
-let dp = {};
-function get_dp(comps, username) {
-    dp = {};
-    const counts = diff_count_cache[username] || {};
-    for (let diff of Object.keys(tier_totals_by_difficulty)) {
-        dp[diff] = [counts[diff] || 0, tier_totals_by_difficulty[diff]];
-    }
-}
-
-function getFlag(x) {
+function flag_html(x) {
     if (!x) return `<span class="fi-placeholder" title="Unknown"></span>`;
     return `<span class="fi fi-${x.toLowerCase()}" title="${x.toUpperCase()}"></span>`;
 }
 
-function open_player(name, rank) {
-    var player = player_from_name(name);
-    current_player_name = player["username"];
-    open_page("Leaderboard");
-    let role = get_role(player["username"]);
-    let comps = player["completions"];
-    let total_xp = player["total_xp"];
-    get_dp(comps, name);
-
-    let nationalityFlag = getFlag(player["nationality"]);
-    $("#playername").html(name + " " + nationalityFlag);
-
-    $("#playerrole").html("");
-    if (role) $("#playerrole").html(`<span class="${role.toLowerCase().replaceAll(" ", "-")}">${role}</span>`);
-    $("#playerxp").html(formatNumber(total_xp));
-    $("#playerlevel").html(format_level(total_xp));
-    let r = rank || player["rank"];
-    $("#playerrank").html(`#${r}`);
-
-    let c1 = Object.values(dp).reduce((a,[x])=>a+x,0);
-    let c2 = Object.values(dp).reduce((a,[,y])=>a+y,0);
-    let row = `
-        <th>TOTAL</th>
-        <th>${c1}/${c2}</th>
-        <th>${+(c1 / c2 * 100).toFixed(2)}%</th>
-    `;
-    $("#difficulty-progress").html(row);
-
-    for (let d = 8; d < 14; d++) {
-        let diff = difficulty_to_name(d * 100);
-        row = `
-            <tr>
-                <td class="${diff}">${diff}</td>
-                <td>${dp[diff][0]}/${dp[diff][1]}</td>
-                <td>${+(dp[diff][0] / dp[diff][1] * 100).toFixed(2)}%</td>
-            </tr>
-        `;
-        $("#difficulty-progress").append(row);
+function show_player_tower_view(view) {
+    let panes = {completions: "#player-towers", packs: "#player-packs", creations: "#player-creations"};
+    for (let [name, pane] of Object.entries(panes)) {
+        $(pane).toggleClass("hidden", name != view);
+        $(`#player-${name}-tab`).toggleClass("active", name == view).attr("aria-pressed", String(name == view));
     }
-    
-    const completedTowerIds = player_completed_towers_by_player[name] || [];
-    const completionsHtml = completedTowerIds.map(id => {
-        const tower = tower_lookup[id];
-        const diff = tower["difficulty"];
+    $("#player-creation-filters").toggleClass("hidden", view != "creations");
+}
+
+function render_player_creations() {
+    let solo = player_created_towers.filter(t => t.creators.length == 1);
+    $("#player-creation-filter option[value=all]").text(`All creations (${player_created_towers.length})`);
+    $("#player-creation-filter option[value=solo]").text(`Solo projects (${solo.length})`);
+    $("#player-creation-filter option[value=collab]").text(`Collaborations (${player_created_towers.length - solo.length})`);
+    let kind = $("#player-creation-filter").val();
+    $("#player-creations").html(player_created_towers.filter(t => kind == "all" || (kind == "solo") == (t.creators.length == 1)).map(t => diff_row(t)).join(""));
+}
+
+function open_player(name, rank) {
+    let player = find_player(name) || players.find(p => player_identifier(p) == name);
+    if (!player) return;
+    let username = player.username;
+    current_player_name = username;
+    current_player_id = player_identifier(player);
+    open_page("Leaderboard", true);
+    let job = role(username);
+    let counts = diff_counts[username];
+    let sum = (a, b) => a + b;
+    let percent = (got, total) => total ? +(got / total * 100).toFixed(2) : 0;
+    let got_all = Object.values(counts).reduce(sum, 0);
+    let total_all = Object.values(diff_totals).reduce(sum, 0);
+
+    $("#player-name").html(`${esc(username)} ${flag_html(player.nationality)}`);
+    $("#player-role").html(job ? colored(esc(job), role_colors[job]) : "");
+    $("#player-xp").html(format_num(player.total_xp));
+    $("#player-level").html(level_text(player.total_xp));
+    $("#player-rank").html(`#${rank || player.rank}`);
+
+    let diff_rows = [8, 9, 10, 11, 12, 13].map(d => {
+        let diff = diff_name(d * 100);
+        let got = counts[diff] || 0;
+        let total = diff_totals[diff] || 0;
         return `
             <tr>
-                <td class="${difficulty_to_name(diff)}">#${tower["rank"]}</td>
-                <td><button class="tower-button" onclick="open_tower(${tower["id"]})">${tower["name"]}</button></td>
-                <td><span class="${difficulty_to_name(diff)}">${formatNumber(diff / 100)}</span></td>
+                <td class="${diff}">${diff}</td>
+                <td>${got}/${total}</td>
+                <td>${percent(got, total)}%</td>
             </tr>
         `;
     }).join("");
-    $("#playercompletions").html(completionsHtml);
+    $("#player-stats").html(`
+        <tr>
+            <th>Stats</th>
+            <th>${got_all}/${total_all}</th>
+            <th>${percent(got_all, total_all)}%</th>
+        </tr>
+    ` + diff_rows);
 
-    $("#playerpacks").html("");
-    let completed_packs = packs.filter(pack => pack.towers.every(id => comps.includes(parseInt(id))));
-    if (completed_packs.length) {
-        completed_packs.forEach(pack => {
-            $("#playerpacks").append(`<p>${pack.name} (${formatNumber(pack.xp)} Bonus XP)</p>`);
-        });
-    } else {
-        $("#playerpacks").html("<p style='color: #ccc; font-style: italic;'>No packs completed</p>");
-    }
+    let completed = player_towers[username];
+    render_rows("player-towers", completed, id => diff_row(tower_lookup[id]));
+    let created = towers.filter(t => t.creators.some(creator => creator.toLowerCase() == username.toLowerCase()))
+        .sort((a, b) => b.difficulty - a.difficulty || a.rank - b.rank);
+    player_created_towers = created;
+    render_player_creations();
+    let completed_packs = packs.filter(pack => pack_victors[pack.id].includes(username))
+        .sort((a, b) => pack_info[a.id].rank - pack_info[b.id].rank);
+    $("#player-packs").html(completed_packs.length ? completed_packs.map(pack => `
+        <tr>
+            <td class="${diff_name(pack_info[pack.id].avg_diff)}">#${pack_info[pack.id].rank}</td>
+            <td>${pack_button(pack)}</td>
+            ${td_right(`${format_num(pack.xp)} XP`)}
+        </tr>
+    `).join("") : empty_row("No packs completed"));
+    $("#player-completions-tab").text(`Completions (${completed.length})`);
+    $("#player-packs-tab").text(`Packs (${completed_packs.length})`);
+    $("#player-creations-tab").text(`Creations (${created.length})`);
+    let has_tabs = created.length > 0 || completed_packs.length > 0;
+    $("#player-tower-view-title").toggleClass("hidden", has_tabs);
+    $("#player-tower-views").toggleClass("hidden", !has_tabs);
+    $("#player-completions-tab").toggleClass("hidden", !has_tabs);
+    $("#player-packs-tab").toggleClass("hidden", completed_packs.length == 0);
+    $("#player-creations-tab").toggleClass("hidden", created.length == 0); //this logic kinda ehhhhh
+    show_player_tower_view("completions");
 
-    add_badges(player["rank"], role, comps);
+    add_badges(player, job);
 }
 
-function game_from_abbr(abbr) {
-    for (let gm of games) {
-        if (abbr == gm["abbr"]) {
-            return gm;
-        }
-    }
-    return false;
-}
+$("#player-creation-filter").on("change", render_player_creations);
 
-$("#game-select").html("<option value=''>All</option><option value='Place'>Place</option>");
-for (let game of games) {
-    $("#game-select").append(`<option value='${game["abbr"]}'>${game["abbr"]}</option>`);
-}
-
-window.addEventListener('popstate', function(event) {
-    const pop_params = new URLSearchParams(window.location.search);
-    if (pop_params.get("t")) {
-        open_tower(parseInt(pop_params.get("t")));
-    } else if (pop_params.get("u")) {
-        open_player(pop_params.get("u"));
-    } else if (pop_params.get("pk")) {
-        open_pack(pop_params.get("pk"));
-    } else if (pop_params.get("page")) {
-        const page_name = pages.find(p => p.toLowerCase() === pop_params.get("page").toLowerCase());
-        if (page_name) open_page(page_name);
-    } else if (event.state && event.state.page) {
-        open_page(event.state.page);
-    }
+$("#player-details").on("scroll", function () {
+    if (this.scrollTop + this.clientHeight >= this.scrollHeight - 800) more_rows("player-towers");
 });
 
-precompute_caches();
-init_towers();
-init_players();
-init_packs();
-
-if (typeof scotw_ready !== "undefined" && scotw_ready && typeof current_scotw !== "undefined") {
-    init_scotw();
+$("#game-filter").html("<option value=''>All</option><option value='Place'>Place</option>");
+for (let game of games) {
+    $("#game-filter").append(`<option value='${esc(game.abbr)}'>${esc(game.abbr)}</option>`);
 }
 
-const countries = [...new Set(completions.map(p => p.nationality).filter(Boolean))].sort();
+window.addEventListener('popstate', event => restore(() => {
+    if (!route(new URLSearchParams(window.location.search)) && event.state && event.state.page) {
+        open_page(event.state.page);
+    }
+}));
+
+show_range();
+build_lookups();
+render_towers();
+render_players();
+render_packs();
+
+let countries = [...new Set(players.map(p => p.nationality).filter(Boolean))].sort();
 for (let code of countries) {
-    $("#player-country").append(`<option value="${code}">${code.toUpperCase()}</option>`);
+    $("#country-filter").append(`<option value="${code}">${code.toUpperCase()}</option>`);
 }
 
-const url = window.location.search;
-const params = new URLSearchParams(url);
+restore(() => {
+    open_player(players[0].username);
+    open_pack(packs[0].id);
+    open_tower(towers[0].id);
+    if (!route(new URLSearchParams(window.location.search))) open_page("Home");
+});
+window.history.replaceState({page: current_page}, '', current_url());
 
-open_player(completions[0]["username"]);
-open_pack(packs[0]["id"]);
-open_tower(towers[0]["id"]);
-
-if (params.get("t")) {
-    open_tower(parseInt(params.get("t")));
-} else if (params.get("u")) {
-    open_player(params.get("u"));
-} else if (params.get("pk")) {
-    open_pack(params.get("pk"));
-} else if (params.get("page")) {
-    const page_name = pages.find(p => p.toLowerCase() === params.get("page").toLowerCase());
-    if (page_name) open_page(page_name);
-} else {
-    open_page("Home");
-}
+fetch("/get_scotw").then(res => res.json()).then(data => {
+    scotw = data;
+    render_scotw();
+});
