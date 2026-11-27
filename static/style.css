@@ -6,22 +6,30 @@
 
 html {
     font-size: 20px;
-    background: #161820;
+    overflow-y: auto;
+    background: #0f1115;
     color: #FFFFFF;
     font-family: "Montserrat", sans-serif;
-    letter-spacing: 1;
 }
 
 html, body {
-    overflow: hidden;
     overscroll-behavior: none;
     height: 100%;
 }
 
-::placeholder, input, #game-select, #tower-sort {
-    color: #FFFFFF;
-    font-family: "Montserrat", sans-serif;
-    letter-spacing: 1;
+body {
+    margin: 0;
+    padding: 16px;
+}
+
+html:has(body.legal-page) {
+    height: auto;
+    overflow-y: auto;
+}
+
+button, input, select, ::placeholder {
+    font-family: inherit;
+    color: inherit;
 }
 
 input[type=checkbox] {
@@ -43,11 +51,56 @@ span {
     text-align: right;
 }
 
+.link-button {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    text-decoration: underline;
+}
+
+.player-tower-views {
+    flex-shrink: 0;
+    overflow-x: auto;
+    display: flex;
+    gap: 24px;
+    width: 100%;
+    margin: 20px 0 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.player-tower-tab {
+    white-space: nowrap;
+    padding: 6px 0;
+    margin-bottom: -1px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    background: none;
+    font: inherit;
+    opacity: 0.6;
+}
+
+.player-tower-tab:hover {
+    opacity: 1;
+}
+
+.player-tower-tab.active {
+    border-bottom-color: #FFFFFF;
+    opacity: 1;
+}
+
+.player-creation-filters {
+    display: flex;
+    margin-bottom: 10px;
+}
+
 p {
     margin: 0;
 }
 
 .big {
+    overflow-wrap: anywhere;
     font-size: 30px;
     font-weight: bold;
     margin: 5px 0 5px 0 !important;
@@ -55,6 +108,23 @@ p {
 
 .small {
     font-size: 15px;
+}
+
+.hidden {
+    display: none !important;
+}
+
+.end {
+    text-align: right;
+}
+
+.center {
+    text-align: center;
+}
+
+.muted {
+    color: #ccc;
+    font-style: italic;
 }
 
 #main {
@@ -69,156 +139,128 @@ p {
     flex-grow: 1;
     display: flex;
     flex-direction: row;
-    height: calc(100% - 50px);
+    min-height: 0;
+    gap: 12px;
 }
 
-#navigation {
-    background: linear-gradient(145deg, #505a64, #40454f);
+#menu {
+    display: none;
+}
+
+#nav {
+    position: relative;
+    background: #171a20;
     width: 100%;
-    height: 50px;
+    height: 56px;
+    margin-bottom: 12px;
+    flex-shrink: 0;
     border-radius: 10px;
     display: flex;
     align-items: center;
-    padding: 0 15px;
-    box-shadow: 0 2px 10px rgba(0,0,0,0.3);
-    border: 1px solid #606870;
-    position: relative;
+    padding: 0 9px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
-#navigation::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.15), transparent);
+#nav-links {
+    display: flex;
+    flex: 1 1 auto;
+    gap: 4px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent);
 }
 
-#navigation::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
+#nav-links::-webkit-scrollbar {
+    display: none;
 }
 
 #nav-right {
+    flex: 0 0 auto;
+    padding-left: 8px;
     margin-left: auto;
     display: flex;
     align-items: center;
     gap: 15px;
 }
 
-#left {
-    flex: 45%;
-    padding: 5px;
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    max-width: 45%;
-}
-
-#right {
-    flex: 55%;
-    padding: 5px;
+.left, .right {
+    min-width: 0;
+    padding: 0;
     display: flex;
     flex-direction: column;
     height: 100%;
 }
 
-#unified-search, #checklist-player, #game-select {
+.left {
+    flex: 9 1 0;
+}
+
+.right {
+    flex: 11 1 0;
+}
+
+#search, #game-filter, #player-sort, #country-filter, #tower-sort, #pack-sort, #player-creation-filter {
     display: inline-block;
     vertical-align: middle;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    height: 40px;
+    font-size: 16px;
+    background: rgba(0, 0, 0, 0.3);
+}
+
+#search {
+    padding: 0 16px;
+}
+
+#search:focus, #game-filter:focus, #player-sort:focus, #country-filter:focus, #tower-sort:focus, #pack-sort:focus, #player-creation-filter:focus, .sort-dir:focus-visible {
+    outline: none;
+    border-color: rgba(255, 255, 255, 0.25);
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
+}
+
+.nav-link {
+    display: flex;
+    align-items: center;
+    text-decoration: none;
+    background: transparent;
     border: none;
     border-radius: 8px;
     height: 36px;
-    font-size: 20px;
-    background: #505A64;
-    padding: 2px;
-    padding-left: 15px;
+    padding: 0 16px;
+    font-size: 18px;
+    color: #a0a8b0;
+    cursor: pointer;
 }
 
-#checklist-player {
-    background-color: #161820;
-}
-
-.seamless-button {
-    background: transparent;
-    border: none;
-    font-size: 20px;
+.nav-link.active {
+    background: rgba(255, 255, 255, 0.08);
     color: #FFFFFF;
-    font-family: "Montserrat", sans-serif;
 }
 
-.seamless-button:hover {
-    text-decoration: underline;
-}
-
-#searchmenu, #leaderboard, #packs {
+.list {
     overflow-y: scroll;
-    flex-grow: 1;
     overflow-x: hidden;
-}
-
-#searchmenu {
+    flex-grow: 1;
     padding: 0;
 }
 
-#leaderboard, #packs {
-    padding: 0;
-}
-
-#searchmenu-table, #leaderboard-table {
+#towers-table, #players-table, #packs-table {
     width: 100%;
     table-layout: fixed;
-}
-
-#searchmenu-table {
-    padding: 30px;
-    padding-left: 0;
+    padding: 0 0 16px;
     border-collapse: separate;
-    border-spacing: 20px 5px;
+    border-spacing: 16px 5px;
 }
 
-#searchmenu-table tr td:last-child {
+#towers-table td:first-child, #players-table td:first-child, #packs-table td:first-child {
     width: 60px;
+    text-align: left;
 }
 
-#searchmenu-table td:first-child {
+#towers-table tr td:last-child {
     width: 60px;
-    text-align: right;
-    padding-right: 10px;
-}
-
-#leaderboard-table {
-    padding: 30px;
-    padding-left: 0;
-    border-collapse: separate;
-    border-spacing: 20px 5px;
-}
-
-#leaderboard-table td:first-child {
-    width: 60px;
-    text-align: right;
-    padding-right: 10px;
-}
-
-#packs-table {
-    width: 100%;
-    table-layout: fixed;
-    padding: 30px;
-    padding-left: 0;
-    border-collapse: separate;
-    border-spacing: 20px 5px;
-}
-
-#packs-table td:first-child {
-    width: 60px;
-    text-align: right;
-    padding-right: 10px;
 }
 
 #packs-table td:last-child {
@@ -226,201 +268,152 @@ p {
     white-space: nowrap;
 }
 
-.tower-button, .player-button, .pack-button {
+.tower-link, .player-link, .pack-link, .tower-link-done, .pack-link-done {
     font-size: 20px;
     border-radius: 8px;
     background: #00000000;
-    color: #FFFFFF;
     border: none;
-    font-family: "Montserrat", sans-serif;
     text-align: left;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     width: 100%;
+}
+
+.table-row-link {
+    display: inline-block;
+    padding: 1px 0px;
+    text-decoration: none;
+    vertical-align: -6px;
     cursor: pointer;
 }
 
-.player-button {
-    width: 15em;
-    overflow-x: scroll;
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-}
-
-.player-button::-webkit-scrollbar {
-    display: none;
-}
-
-.pack-button {
-    padding: 0;
-    transition: background 0.2s ease;
-}
-
-.tower-button-crossed {
-    font-size: 20px;
-    border-radius: 8px;
-    background: #00000000;
+.tower-link-done, .pack-link-done {
     color: #FFFFFF20;
-    border: none;
-    font-family: "Montserrat", sans-serif;
     text-decoration: line-through;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    width: 100%;
-    text-align: left;
 }
 
-.pack-button-crossed {
-    font-size: 20px;
-    border-radius: 8px;
-    background: #00000000;
-    color: #FFFFFF20;
-    border: none;
+.pack-link, .pack-link-done {
     padding: 0;
-    font-family: "Montserrat", sans-serif;
-    text-decoration: line-through;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+}
+
+.player-link {
     width: 100%;
-    text-align: left;
-    cursor: pointer;
 }
 
-.tower-button:hover, .tower-button-crossed:hover, .player-button:hover, .pack-button:hover, .pack-button-crossed:hover {
-    background: #363840;
+.tower-link:hover, .tower-link-done:hover, .player-link:hover, .pack-link:hover, .pack-link-done:hover {
+    background: rgba(255, 255, 255, 0.06);
 }
 
-#tower-data, #player-data, #pack-data {
+.card {
+    background: #171a20;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
+}
+
+#tower-details, #player-details, #pack-details {
     display: flex;
     flex-direction: column;
-    gap: 6px;
     width: 100%;
     flex-grow: 1;
-    background: linear-gradient(145deg, #1e2127, #252830);
-    border: 1px solid #303540;
-    border-radius: 10px;
     font-size: 20px;
-    padding: 20px;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
-    position: relative;
+    padding: 16px;
     overflow-y: auto;
+    text-align: left;
 }
 
-#tower-data::before, #player-data::before, #pack-data::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
-}
-
-#options, .options-grid {
-    display: grid;
-    grid-template-columns: 2fr 1fr;
-    gap: 15px 20px;
-}
-
-#player-sort-filter, #pack-sort-filter {
-    grid-column: 2;
-}
-
-#right-panel {
+#tower-name-group {
     display: flex;
     flex-direction: column;
-    gap: 20px;
-    padding: 20px;
-    background: linear-gradient(145deg, #101214, #1a1d23);
-    border-radius: 12px;
+    gap: 4px;
+}
+
+#tower-name-group > p {
+    line-height: 1.2;
+}
+
+#tower-name-group > #tower-name {
+    margin: 0 !important;
+}
+
+.card .big {
+    margin: 0 0 4px !important;
+}
+
+.stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin: 16px 0 8px;
+}
+
+.stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 12px 16px;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+}
+
+.stat-value {
+    font-size: 22px;
+    font-weight: bold;
+}
+
+.stat .stat-label {
+    font-size: 14px;
+    color: #a0a8b0;
+}
+
+.stat span, .row span {
+    text-align: left;
+}
+
+.row {
+    display: grid;
+    grid-template-columns: 190px 1fr;
+    gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    line-height: 1.3;
+}
+
+.row .label {
+    font-weight: bold;
+}
+
+.section-heading {
+    margin-top: 20px;
+    padding-top: 16px;
+    margin-bottom: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    font-size: 22px;
+    font-weight: bold;
+}
+
+.row + .section-heading {
+    border-top: 0;
+    padding-top: 0;
+}
+
+.panel {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
     height: 100%;
     overflow-y: auto;
-    border: 1px solid #252830;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.05);
 }
 
-.filter-section {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-}
-
-.checkbox-group {
-    display: grid;
-    grid-template-columns: repeat(2, max-content);
-    gap: 5px 10px;
-}
-
-.checkbox-group label {
-    white-space: nowrap;
-}
-
-#player-sort, #player-country, #tower-sort, #game-select, #pack-sort {
-    display: inline-block;
-    vertical-align: middle;
-    border: none;
-    border-radius: 8px;
-    height: 36px;
-    font-size: 20px;
-    background: #505A64;
-    padding: 2px 10px 2px 15px;
-    color: #FFFFFF;
-    font-family: "Montserrat", sans-serif;
-    letter-spacing: 1;
+#player-sort, #country-filter, #tower-sort, #game-filter, #pack-sort, #player-creation-filter {
+    padding: 0 40px 0 16px;
     cursor: pointer;
-}
-
-#player-sort, #player-country {
-    margin-left: 0;
-    width: 100%;
-    font-size: 15px;
-    margin-top: 10px;
-}
-
-.sort-row {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 10px;
-}
-
-#tower-sort, #player-sort, #pack-sort {
-    font-size: 15px;
-    margin-top: 0;
-    margin-left: 0;
-    width: 100%;
-    flex: 1 1 auto;
-    min-width: 0;
-}
-
-.sort-dir-btn {
-    display: inline-block;
-    vertical-align: middle;
-    flex: 0 0 auto;
-    border: none;
-    border-radius: 8px;
-    width: 36px;
-    height: 36px;
-    font-size: 18px;
-    background: #505A64;
-    color: #FFFFFF;
-    font-family: "Montserrat", sans-serif;
-    cursor: pointer;
-    padding: 0;
-}
-
-.sort-dir-btn:hover {
-    background: #5c6773;
-}
-
-#game-select {
-    width: 100%;
-    padding: 2px;
-    padding-left: 15px;
-    margin-top: 10px;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("/static/images/chevron.svg");
+    background-repeat: no-repeat;
+    background-position: right 16px center;
 }
 
 .Insane {
@@ -447,24 +440,8 @@ p {
     color: #9F3FFF;
 }
 
-.Nil {
+.Nil, .quality-x {
     color: #797981;
-}
-
-.owners {
-    color: #1abc9c;
-}
-
-.developer {
-    color: #82c075;
-}
-
-.managers {
-    color: #9b59b6;
-}
-
-.former-staff {
-    color: #49559e;
 }
 
 .cool {
@@ -501,21 +478,68 @@ p {
 
 #home-page h2 a {
     padding: 12px 24px;
-    background: linear-gradient(145deg, #2a2d35, #363840);
+    background: #2a2d35;
     border: 1px solid #40454f;
     border-radius: 12px;
-    transition: all 0.2s ease;
     display: inline-block;
-    box-shadow: 0 4px 15px rgba(0,0,0,0.3);
-    color: #FFFFFF;
     text-decoration: none;
 }
 
 #home-page h2 a:hover {
-    background: linear-gradient(145deg, #363840, #40454f);
-    border-color: #505a64;
-    transform: translateY(-2px);
-    box-shadow: 0 6px 20px rgba(0,0,0,0.4);
+    background: #363840;
+}
+
+#footer {
+    display: flex;
+    gap: 20px;
+    padding: 12px 4px;
+    font-size: 14px;
+}
+
+#footer a {
+    color: #a0a8b0;
+    text-decoration: none;
+}
+
+body.legal-page {
+    padding-bottom: 0;
+    height: auto;
+    min-height: 100%;
+    overflow-y: visible;
+    overscroll-behavior: auto;
+}
+
+.legal-content {
+    width: 100%;
+    padding: 32px;
+    font-size: 16px;
+    line-height: 1.6;
+}
+
+.legal-content > * {
+    max-width: 760px;
+}
+
+.legal-content h1 {
+    margin: 0 0 4px;
+    font-size: 30px;
+}
+
+.legal-content h2 {
+    margin: 28px 0 6px;
+    font-size: 20px;
+}
+
+.legal-content p {
+    margin: 0 0 10px;
+}
+
+.legal-content ul {
+    padding-left: 24px;
+}
+
+.legal-effective {
+    color: #a0a8b0;
 }
 
 .badge {
@@ -524,26 +548,39 @@ p {
     padding-left: 5px;
 }
 
-#difficulty-progress, #playercompletions, #towervictorstable {
+#player-stats, #player-towers, #player-packs, #player-creations, #tower-victors {
     text-align: left;
 }
 
-#difficulty-progress {
-    width: 80%;
+#player-stats {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
 }
 
-#towervictorstable, #packvictorstable {
+#player-stats td, #player-stats th {
+    padding: 5px 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+#player-stats th:first-child {
+    text-align: left;
+}
+
+#player-stats td:nth-child(n+2), #player-stats th:nth-child(n+2) {
+    text-align: right;
+    width: 90px;
+}
+
+#tower-victors, #pack-victors {
     width: 100%;
-    max-width: 100%;
     table-layout: auto;
     border-collapse: collapse;
     word-break: break-word;
     font-size: 1em;
 }
 
-#towervictorstable td,
-#towervictorstable th,
-#packvictorstable td {
+#tower-victors td, #tower-victors th, #pack-victors td {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -551,56 +588,39 @@ p {
     line-height: 1.3em;
 }
 
-#packvictorstable td:first-child {
+#pack-victors td:first-child {
     width: 80px;
     text-align: center;
 }
 
-#packvictorstable td:nth-child(2) {
-    width: auto;
-}
-
-#packvictorstable td:last-child {
+#pack-victors td:last-child {
     width: 100px;
     text-align: right;
 }
 
-#playercompletions, #packtowers-table {
+.entries {
     width: 100%;
     table-layout: fixed;
     border-collapse: separate;
     border-spacing: 0 5px;
 }
 
-#playercompletions td:first-child, #packtowers-table td:first-child {
+.entries td:first-child {
     width: 80px;
     text-align: center;
     white-space: nowrap;
 }
 
-#playercompletions td:nth-child(2), #packtowers-table td:nth-child(2) {
-    width: auto;
+.entries td:nth-child(2) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-#playercompletions td:last-child, #packtowers-table td:last-child {
+.entries td:last-child {
     width: 100px;
     text-align: right;
     white-space: nowrap;
-}
-
-#packtowers-table {
-    font-size: 1em;
-}
-
-#playerpacks {
-    font-size: 1em;
-}
-
-#playerpacks p {
-    margin: 5px 0;
 }
 
 .fi {
@@ -621,7 +641,7 @@ p {
     flex-grow: 1;
     display: flex;
     flex-direction: column;
-    height: calc(100% - 50px);
+    min-height: 0;
     padding: 40px;
     overflow-y: auto;
 }
@@ -650,9 +670,8 @@ p {
     letter-spacing: 2px;
 }
 
-#scotw-title .tower-button {
+#scotw-title .tower-link {
     font-size: inherit;
-    color: inherit;
     width: auto;
     font-weight: bold;
     text-align: center;
@@ -667,28 +686,13 @@ p {
     font-weight: 500;
 }
 
-#scotw-search-wrapper {
+#scotw-search {
     display: flex;
     justify-content: center;
 }
 
 #scotw-leaderboard {
-    background: linear-gradient(145deg, #1e2127, #252830);
-    border: 1px solid #303540;
-    border-radius: 10px;
     padding: 20px;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.3);
-    position: relative;
-}
-
-#scotw-leaderboard::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.1), transparent);
 }
 
 #scotw-table {
@@ -707,10 +711,6 @@ p {
     font-weight: 500;
 }
 
-#scotw-table td:nth-child(2) {
-    width: auto;
-}
-
 #scotw-table td:last-child {
     width: 120px;
     text-align: right;
@@ -718,40 +718,65 @@ p {
 }
 
 #discord {
-    width: 35px;
+    display: block;
+    width: 30px;
     cursor: pointer;
 }
 
-#clan-link {
+#sign-in {
     display: flex;
     align-items: center;
-    gap: 6px;
-    text-decoration: none;
-    background: #505A64;
-    border-radius: 8px;
-    padding: 4px 10px 4px 6px;
-    transition: background 0.2s ease;
     height: 36px;
+    padding: 0 14px;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    font-size: 16px;
+    text-decoration: none;
 }
 
-#clan-link:hover {
-    background: #606870;
+#account {
+    position: relative;
 }
 
-#towerstats-icon {
-    width: 24px;
-    height: 24px;
-    object-fit: contain;
+#account summary {
+    max-width: 180px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 0 4px;
+    font-size: 16px;
+    list-style: none;
+    cursor: pointer;
 }
 
-#clan-text {
-    color: #FFFFFF;
-    font-family: "Montserrat", sans-serif;
-    font-size: 15px;
-    font-weight: bold;
-    letter-spacing: 1px;
+#account summary::-webkit-details-marker {
+    display: none;
+}
+
+#account-menu {
+    position: absolute;
+    top: calc(100% + 14px);
+    right: 0;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    min-width: 160px;
+    padding: 6px;
+    background: #171a20;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+}
+
+#account-menu a {
+    padding: 8px 12px;
+    border-radius: 6px;
     text-align: left;
-    display: inline-block;
+    text-decoration: none;
+}
+
+#account-menu a:hover {
+    background: rgba(255, 255, 255, 0.06);
 }
 
 ::-webkit-scrollbar {
@@ -768,13 +793,521 @@ p {
     border: 2px solid transparent;
 }
 
-.quality-ss      { color: #FF72DF; }
-.quality-s-plus  { color: #FF6BA3; }
-.quality-s       { color: #FF7F7F; }
-.quality-s-minus { color: #FF7F7F; }
-.quality-a       { color: #FEBF7F; }
-.quality-b  { color: #FFDF80; }
-.quality-c  { color: #FFFF7F; }
-.quality-d  { color: #C0FF7F; }
-.quality-f  { color: #7FFFFF; }
-.quality-x  { color: #797981; }
+.quality-ss { color: #FF72DF; }
+.quality-s-plus { color: #FF6BA3; }
+.quality-s, .quality-s-minus { color: #FF7F7F; }
+.quality-a { color: #FEBF7F; }
+.quality-b { color: #FFDF80; }
+.quality-c { color: #FFFF7F; }
+.quality-d { color: #C0FF7F; }
+.quality-f { color: #7FFFFF; }
+
+.toolbar {
+    container-type: inline-size;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 12px;
+    margin-bottom: 12px;
+    padding: 16px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 10px;
+    background: #171a20;
+}
+
+.toolbar #search {
+    width: 100%;
+}
+
+#towers-search, #players-search, #packs-search {
+    flex: 1 1 180px;
+    min-width: 0;
+}
+
+.toolbar-row {
+    display: contents;
+}
+
+.toolbar > div:has(.range) {
+    flex: 1 1 100%;
+}
+
+.sort-row {
+    display: flex;
+    flex: 1 1 220px;
+    align-items: center;
+    gap: 2px;
+}
+
+#tower-sort, #player-sort, #pack-sort {
+    border-radius: 8px 0 0 8px;
+    width: 100%;
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+#country-filter, #game-filter {
+    flex: 1 1 150px;
+    min-width: 0;
+}
+
+.sort-dir {
+    flex: 0 0 auto;
+    border-radius: 0 8px 8px 0;
+    width: 40px;
+    height: 40px;
+    font-size: 20px;
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 0;
+}
+
+.range-head {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    font-size: 16px;
+}
+
+.diff-inputs {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.diff-text {
+    width: 64px;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.3);
+    font-size: 16px;
+    text-align: center;
+}
+
+.diff-text:focus {
+    outline: none;
+    border-color: rgba(255, 255, 255, 0.25);
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
+}
+
+.range-head span:first-child {
+    color: #a0a8b0;
+}
+
+.range {
+    position: relative;
+    height: 22px;
+    cursor: pointer;
+}
+
+.range-track {
+    position: absolute;
+    top: 7px;
+    left: 9px;
+    right: 9px;
+    height: 8px;
+    border-radius: 4px;
+    overflow: hidden;
+    background: repeating-linear-gradient(90deg, transparent 0 calc(16.667% - 3px), rgba(23, 26, 32, 0.6) calc(16.667% - 3px) 16.667%), linear-gradient(90deg, #003FFF 8.33%, #009FFF 25%, #00FFFF 41.67%, #FFFFFF 58.33%, #ECB2FA 75%, #9F3FFF 91.67%);
+}
+
+.range-dim {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: rgba(23, 26, 32, 0.85);
+}
+
+#range-dim-low {
+    left: 0;
+}
+
+#range-dim-high {
+    right: 0;
+}
+
+.range input {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 22px;
+    margin: 0;
+    background: none;
+    pointer-events: none;
+    -webkit-appearance: none;
+    appearance: none;
+}
+
+.range input::-webkit-slider-runnable-track {
+    background: none;
+}
+
+.range input::-moz-range-track {
+    background: none;
+}
+
+.range input::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 18px;
+    height: 18px;
+    border: 3px solid #171a20;
+    border-radius: 50%;
+    background: var(--knob, #FFFFFF);
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.range input::-moz-range-thumb {
+    width: 12px;
+    height: 12px;
+    border: 3px solid #171a20;
+    border-radius: 50%;
+    background: var(--knob, #FFFFFF);
+    cursor: pointer;
+    pointer-events: auto;
+}
+
+.range-names {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    margin: 8px 9px 0;
+    font-size: 14px;
+    color: #a0a8b0;
+}
+
+.range-names span {
+    min-width: 0;
+    overflow: hidden;
+    text-align: center;
+}
+
+@container (max-width: 560px) {
+    .range-names {
+        font-size: 11px;
+    }
+}
+
+@container (max-width: 420px) {
+    .range-names {
+        display: none;
+    }
+}
+
+.back {
+    display: none;
+    align-self: flex-start;
+    margin-bottom: 14px;
+    padding: 6px 14px;
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.3);
+    font-size: 15px;
+}
+
+@media (max-width: 1000px) {
+    .left, .right {
+        flex: 1 1 100%;
+        min-width: 0;
+    }
+
+    .right, .detail .left {
+        display: none;
+    }
+
+    .detail .right {
+        display: flex;
+    }
+
+    .back {
+        display: block;
+    }
+
+    #home-page {
+        padding: 32px 16px;
+    }
+
+    #home-page h1 {
+        font-size: 2.2em;
+    }
+
+    #scotw-page {
+        padding: 24px 0;
+    }
+}
+
+@media (max-width: 640px) {
+    html {
+        font-size: 16px;
+    }
+
+    body {
+        padding: 8px;
+    }
+
+    #nav {
+        height: 48px;
+        margin-bottom: 8px;
+        padding: 0 6px;
+    }
+
+    #nav-right {
+        gap: 10px;
+    }
+
+    #sign-in {
+        height: 32px;
+        padding: 0 10px;
+        font-size: 15px;
+    }
+
+    #account summary {
+        font-size: 15px;
+        max-width: 110px;
+    }
+
+    #account-menu {
+        top: calc(100% + 10px);
+    }
+
+    .toolbar {
+        padding: 12px;
+        gap: 12px 8px;
+        margin-bottom: 8px;
+    }
+
+    .sort-row {
+        flex-basis: 160px;
+    }
+
+    #player-sort, #country-filter, #tower-sort, #game-filter, #pack-sort {
+        padding: 0 28px 0 12px;
+        background-position: right 10px center;
+    }
+
+    #game-filter {
+        flex: 0 0 96px;
+    }
+
+    #country-filter {
+        flex: 0 0 150px;
+    }
+
+    .toolbar > div:has(.range) {
+        min-width: 0;
+    }
+
+    .left, .right {
+        gap: 0;
+    }
+
+    #towers-page, #leaderboard-page, #packs-page {
+        gap: 8px;
+    }
+
+    #towers-table, #players-table, #packs-table {
+        border-spacing: 8px 4px;
+    }
+
+    #towers-table td:first-child, #players-table td:first-child, #packs-table td:first-child {
+        width: 52px;
+    }
+
+    #towers-table tr td:last-child {
+        width: 52px;
+    }
+
+    .tower-link, .player-link, .pack-link, .tower-link-done {
+        font-size: 16px;
+    }
+
+    #tower-details, #player-details, #pack-details {
+        padding: 14px;
+        font-size: 16px;
+    }
+
+    .big {
+        font-size: 22px;
+    }
+
+    .stats {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .stat {
+        flex: 1 1 0;
+        min-width: min-content;
+        padding: 10px 12px;
+    }
+
+    .stat-value {
+        font-size: 18px;
+        white-space: nowrap;
+    }
+
+    #tower-diff, #player-level {
+        white-space: normal;
+    }
+
+    .stat .stat-label {
+        font-size: 13px;
+    }
+
+    .row {
+        grid-template-columns: 112px 1fr;
+        gap: 8px;
+    }
+
+    .section-heading {
+        font-size: 18px;
+    }
+
+    .player-tower-views {
+        gap: 14px;
+    }
+
+    .player-tower-tab {
+        flex: 0 0 auto;
+        font-size: 14px;
+    }
+
+    #tower-victors, #pack-victors {
+        table-layout: fixed;
+    }
+
+    #tower-victors td:first-child {
+        width: 56px;
+    }
+
+    #tower-victors td:last-child {
+        width: 84px;
+        text-align: right;
+    }
+
+    .entries td:first-child {
+        width: 56px;
+    }
+
+    .entries td:last-child {
+        width: 84px;
+    }
+
+    #pack-victors td:first-child {
+        width: 56px;
+    }
+
+    #pack-victors td:last-child {
+        width: 84px;
+    }
+
+    #player-stats td:nth-child(n+2), #player-stats th:nth-child(n+2) {
+        width: 70px;
+    }
+
+    #home-page h1 {
+        font-size: 1.8em;
+    }
+
+    #home-page h2 {
+        font-size: 1em;
+        margin-bottom: 24px;
+    }
+
+    #home-page h2 a {
+        padding: 10px 16px;
+    }
+
+    #scotw-container {
+        gap: 20px;
+    }
+
+    #scotw-title {
+        font-size: 1.6em;
+        letter-spacing: 1px;
+    }
+
+    #scotw-title .tower-link {
+        white-space: normal;
+        padding: 0;
+    }
+
+    #scotw-timer {
+        font-size: 1em;
+    }
+
+    #scotw-leaderboard {
+        padding: 10px;
+    }
+
+    #scotw-table td:first-child {
+        width: 52px;
+    }
+
+    #scotw-table td:last-child {
+        width: 84px;
+    }
+
+    .legal-content {
+        padding: 20px 16px;
+    }
+
+    .legal-content h1 {
+        font-size: 24px;
+    }
+
+    #footer {
+        padding: 12px 2px;
+    }
+}
+
+@media (max-width: 760px) {
+    #menu {
+        display: flex;
+        align-items: center;
+        height: 32px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.08);
+        font-size: 15px;
+    }
+
+    #menu::before {
+        content: "";
+        width: 16px;
+        height: 2px;
+        margin-right: 12px;
+        background: currentColor;
+        box-shadow: 0 5px currentColor, 0 -5px currentColor;
+    }
+
+    #nav-links {
+        display: none;
+        position: absolute;
+        top: calc(100% + 6px);
+        left: 0;
+        right: 0;
+        z-index: 10;
+        flex-direction: column;
+        overflow: visible;
+        padding: 6px;
+        background: #171a20;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 10px;
+        mask-image: none;
+    }
+
+    #nav.open #nav-links {
+        display: flex;
+    }
+
+    .nav-link {
+        height: 40px;
+        padding: 0 12px;
+        font-size: 16px;
+    }
+}
