@@ -15,19 +15,23 @@ Everything else - the power-mean pack XP, /data.js with content-hash
 caching, parallel sheet fetching - is theirs.
 """
 
+import base64
 import hashlib
 import json
 import math
 import os
+import secrets
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlencode
 
 import pycountry
 import requests
 from dotenv import load_dotenv
-from flask import Flask, jsonify, make_response, render_template, request
+from flask import (Flask, jsonify, make_response, redirect, render_template,
+                   request, session, url_for)
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 load_dotenv()
@@ -69,6 +73,46 @@ REFRESH_SECONDS = int(os.getenv("REFRESH_SECONDS", "900"))
 
 app = Flask(__name__)
 app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
+
+# ---------------------------------------------------------------------------
+# Roblox sign-in.
+#
+# ROBLOX_CLIENT_ID / ROBLOX_CLIENT_SECRET come from the OAuth app registered
+# at create.roblox.com (redirect URI must be <site>/callback, scopes
+# "openid profile"). If either is missing, the site runs with no sign-in
+# instead of failing to boot.
+#
+# The session cookie is signed with a key derived from the client secret, so
+# it stays the same across deploys without storing another secret.
+# ---------------------------------------------------------------------------
+
+ROBLOX_CLIENT_ID = os.getenv("ROBLOX_CLIENT_ID")
+ROBLOX_CLIENT_SECRET = os.getenv("ROBLOX_CLIENT_SECRET")
+LOGIN_ENABLED = bool(ROBLOX_CLIENT_ID and ROBLOX_CLIENT_SECRET)
+
+app.secret_key = hashlib.sha256(
+    f"session-{ROBLOX_CLIENT_SECRET or os.getenv('GOOGLE_SHEETS_API_KEY', 'nsclp')}".encode()
+).hexdigest()
+app.config.update(SESSION_COOKIE_SAMESITE="Lax",
+                  SESSION_COOKIE_HTTPONLY=True,
+                  PERMANENT_SESSION_LIFETIME=timedelta(days=30))
+
+
+def player_identity(player):
+    """What ?u= uses to address a player: their userid if the sheet has one."""
+    return str(player.get("userid") or player.get("username", "")).strip()
+
+
+def profile_for(user, data):
+    """The signed-in Roblox account's row on the leaderboard, if they have one."""
+    if not user:
+        return None
+    uid = str(user.get("id", ""))
+    name = str(user.get("name", "")).lower()
+    for p in data["players"]:
+        if str(p.get("userid", "")).strip() == uid or str(p.get("username", "")).lower() == name:
+            return player_identity(p)
+    return None
 
 player_sorts = ([("xp", "Level/XP"), ("completions", "NSCs Beaten"),
                  ("packs", "Packs Completed"), ("hardest", "Hardest Tower")]
@@ -120,8 +164,15 @@ def template_globals():
     def static_v(name):
         path = os.path.join(app.static_folder, name)
         return f"/static/{name}?v={int(os.path.getmtime(path))}"
-    # user/profile stay defined so nav.html works with sign-in removed
-    return {"static_v": static_v, "user": None, "profile": None,
+    user = session.get("user") if LOGIN_ENABLED else None
+    profile = None
+    if user:
+        try:
+            profile = profile_for(user, current())
+        except Exception as e:
+            print(f"profile lookup failed: {e}")
+    return {"static_v": static_v, "user": user, "profile": profile,
+            "login_enabled": LOGIN_ENABLED,
             "nav_pages": ["Home", "Towers", "Leaderboard", "Packs", "SCoTW"],
             "site_name": SITE_NAME, "site_tagline": SITE_TAGLINE,
             "discord_invite": DISCORD_INVITE}
@@ -130,6 +181,74 @@ def template_globals():
 @app.route("/favicon.ico")
 def favicon():
     return app.send_static_file("images/sclp.png")
+
+
+# ---------------------------------------------------------------------------
+# OAuth 2.0 with PKCE. Roblox gives back only the user id and username -
+# no email, no friends, nothing it can act on. The access token is used
+# once, here, and never stored.
+# ---------------------------------------------------------------------------
+
+@app.route("/login")
+def login():
+    if not LOGIN_ENABLED:
+        return redirect("/")
+    verifier = secrets.token_urlsafe(64)
+    state = secrets.token_urlsafe(16)
+    session["oauth"] = {"state": state, "verifier": verifier}
+    challenge = base64.urlsafe_b64encode(
+        hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    return redirect("https://apis.roblox.com/oauth/v1/authorize?" + urlencode({
+        "client_id": ROBLOX_CLIENT_ID,
+        "redirect_uri": url_for("callback", _external=True),
+        "scope": "openid profile",
+        "response_type": "code",
+        "state": state,
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+    }))
+
+
+@app.route("/callback")
+def callback():
+    oauth = session.pop("oauth", None)
+    code = request.args.get("code")
+    if not LOGIN_ENABLED or not oauth or not code:
+        return redirect("/")
+    if not secrets.compare_digest(request.args.get("state", ""), oauth["state"]):
+        return redirect("/")
+    try:
+        token = requests.post("https://apis.roblox.com/oauth/v1/token", data={
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": url_for("callback", _external=True),
+            "client_id": ROBLOX_CLIENT_ID,
+            "client_secret": ROBLOX_CLIENT_SECRET,
+            "code_verifier": oauth["verifier"],
+        }, timeout=10)
+        if not token.ok:
+            print(f"token exchange failed: {token.status_code} {token.text[:200]}")
+            return redirect("/")
+        info = requests.get(
+            "https://apis.roblox.com/oauth/v1/userinfo",
+            headers={"Authorization": f"Bearer {token.json()['access_token']}"},
+            timeout=10)
+        user = info.json() if info.ok else None
+    except (requests.RequestException, KeyError, ValueError) as e:
+        print(f"oauth callback failed: {e}")
+        user = None
+    if not user or not user.get("sub"):
+        return redirect("/")
+    session.permanent = True
+    session["user"] = {"id": str(user["sub"]),
+                       "name": user.get("preferred_username") or user.get("name") or ""}
+    return redirect("/")
+
+
+@app.route("/logout")
+def logout():
+    session.pop("user", None)
+    return redirect("/")
 
 
 def country_code(x):
@@ -391,7 +510,7 @@ def home():
         "index.html",
         js={"cool_members": [], "staff": data["staff"], "roles": data["roles"],
             "role_colors": data["role_colors"], "scotw_points": data["scotw_points"],
-            "diffs": diffs, "me": None},
+            "diffs": diffs, "me": session.get("user") if LOGIN_ENABLED else None},
         version=data["version"], diffs=diffs, player_sorts=player_sorts,
         meta=page_meta(data))
 
